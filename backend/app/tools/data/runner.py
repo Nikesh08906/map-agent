@@ -82,6 +82,12 @@ def main(argv: list[str]) -> int:
         payload = {"ok": False, "code": "too_large", "message": "Not enough memory for this data."}
     except (ValueError, KeyError, TypeError) as exc:
         payload = {"ok": False, "code": "invalid_data", "message": str(exc)[:500]}
+    except Exception as exc:  # e.g. pyarrow errors: report, don't crash without an answer
+        payload = {
+            "ok": False,
+            "code": "failed",
+            "message": f"The data operation failed ({type(exc).__name__}).",
+        }
     out.write_text(json.dumps(payload), encoding="utf-8")
     return 0
 

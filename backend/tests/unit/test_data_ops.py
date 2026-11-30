@@ -202,20 +202,20 @@ async def test_isolated_runner_round_trip(tmp_path: Path) -> None:
 
 
 async def test_isolated_runner_memory_limit(tmp_path: Path) -> None:
-    rows = "\n".join(f"{i},{i * 2},row-{i}" for i in range(1_000_000))
+    rows = "\n".join(f"{i},{i * 2},row-{i}" for i in range(2_000_000))
     src = tmp_path / "big.csv"
     src.write_text("a,b,c\n" + rows)
     with pytest.raises(DataRunError) as info:
         await run_data_op(
             "load",
             src,
-            spec={"max_rows": 1_000_000},
+            spec={"max_rows": 2_000_000},
             file_type="CSV",
             output=tmp_path / "o.parquet",
             timeout_s=60,
-            memory_mb=400,
+            memory_mb=160,
         )
-    assert info.value.code in {"too_large", "crashed"}
+    assert info.value.code == "too_large"  # stopped by the resident-memory watchdog
 
 
 def test_semicolon_delimited(tmp_path: Path) -> None:

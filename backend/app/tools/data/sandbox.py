@@ -8,7 +8,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from app.observability.logging import get_logger
 from app.tools.isolation import run_isolated
+
+log = get_logger("app.tools.data")
 
 
 class DataRunError(Exception):
@@ -53,6 +56,12 @@ async def run_data_op(
         if outcome.timed_out:
             raise DataRunError("timeout", "The data operation took too long.")
         if not response.exists():
+            log.warning(
+                "data.op_failed",
+                op=op,
+                returncode=outcome.returncode,
+                stderr_tail=outcome.stderr_tail[-800:],
+            )
             code = "too_large" if outcome.hit_limit else "crashed"
             raise DataRunError(code, "The data operation could not be completed safely.")
         payload = json.loads(response.read_text(encoding="utf-8"))
