@@ -4,11 +4,11 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 5 of 12 (AI providers).** Database, authentication, file upload and safe
-> processing, tasks, row-level security, and the AI provider layer (Gemini, Groq, OpenRouter,
-> Mistral and a test mock, with retries, fallback, structured output, usage and budgets) are in
-> place. New tasks are queued with a workflow in `PLANNING` state; the agents and planner that
-> pick them up arrive in Phases 6–7. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+> **Status: Phase 6a of 12 (tools, Data and Document agents).** Database, authentication, file
+> upload and safe processing, tasks, row-level security, the AI provider layer, the tool
+> framework with file/data/knowledge tools, and the Data and Document agents are in place. The
+> remaining agents arrive in Phases 6b–6c and the planner and workflow engine in Phase 7, so
+> tasks are still only queued. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
 

@@ -68,6 +68,20 @@ This file records what is **implemented and tested**. The target design is in
 - Redirects are not followed, so a misconfigured base URL can't bounce a key elsewhere.
 - The mock provider can't be enabled in production (startup check).
 
+## Tools and agents (Phase 6a)
+
+- Agents call tools only through `ToolContext`: node allow-list, input validation, approval by
+  hash of the exact input for gated tools, timeouts. Tested in `tests/unit/test_tool_context.py`.
+- Tools only read files attached to the task, owned by the user and `READY`; datasets and
+  computations live under the task's own storage prefix. Tested in
+  `tests/integration/test_tools.py` (other task's file, other user's file and dataset).
+- Dataframe operations run in the same resource-limited, environment-free subprocess as the
+  parsers, so a huge or hostile table can't exhaust the worker.
+- Prompt injection: file contents reach models as data inside typed prompts; model output is
+  constrained to typed operation menus, numbers are computed by code, and quotes are checked
+  against the source. No 6a tool can write outside the task workspace or reach the network.
+- Tool errors never include the underlying exception message (it can echo user data).
+
 ## Audit log
 
 Recorded in `audit_logs`: `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,

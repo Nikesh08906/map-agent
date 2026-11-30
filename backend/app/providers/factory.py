@@ -20,6 +20,20 @@ def build_catalog(settings: Settings) -> ModelCatalog:
     return ModelCatalog(settings.llm_routes, settings.llm_models)
 
 
+def configured_providers(settings: Settings) -> frozenset[ProviderName]:
+    """Providers that have credentials (or the mock, when enabled), without creating clients."""
+    keys = {
+        ProviderName.GEMINI: settings.gemini_api_key,
+        ProviderName.GROQ: settings.groq_api_key,
+        ProviderName.OPENROUTER: settings.openrouter_api_key,
+        ProviderName.MISTRAL: settings.mistral_api_key,
+    }
+    names = {name for name, key in keys.items() if key}
+    if settings.llm_mock_enabled:
+        names.add(ProviderName.MOCK)
+    return frozenset(names)
+
+
 def build_providers(
     settings: Settings,
     catalog: ModelCatalog,

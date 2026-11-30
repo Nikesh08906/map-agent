@@ -86,3 +86,19 @@ def zip_bytes(entries: dict[str, bytes], *, symlink: str | None = None) -> bytes
             info.external_attr = (stat.S_IFLNK | 0o777) << 16
             archive.writestr(info, "/etc/passwd")
     return out.getvalue()
+
+
+# Sales data with known answers, used to assert exact numbers in data tests.
+# Revenue by region: North 1000+1500+250=2750, South 700+300=1000, East 5000 (outlier row).
+# One exact duplicate row (Gizmo, South) and one missing units value.
+SALES_CSV = (
+    b"date,region,product,units,revenue\n"
+    b"2026-01-05,North,Widget,10,1000\n"
+    b"2026-01-12,North,Gadget,15,1500\n"
+    b"2026-01-19,South,Widget,7,700\n"
+    b"2026-02-02,South,Gizmo,3,300\n"
+    b"2026-02-02,South,Gizmo,3,300\n"
+    b"2026-02-09,North,Gizmo,,250\n"
+    b"2026-02-16,East,Widget,50,5000\n"
+    b"2026-02-23, West ,Gadget,1,90\n"
+)
