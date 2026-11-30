@@ -4,18 +4,31 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 11 of 12 (end-to-end tests).** The backend is functionally complete: database,
-> authentication, file upload and safe processing, tasks, row-level security, the AI provider
-> layer, the tool framework, the isolated code sandbox, SSRF-guarded web access, all nine
-> agents and the workflow engine. A task is planned by the Manager Agent, the person approves
-> the plan and any sensitive tool call, steps run in dependency order (in parallel where
-> possible), a failed verification triggers up to two targeted repair rounds, and only a
-> verified report is delivered: as Markdown, PDF and Word, with CSV/JSON data exports and
-> authorised downloads. The web app covers sign-in, creating tasks with files, live progress
-> over SSE, approvals, results with downloads, the agent catalogue, the file library and
-> account settings ([frontend notes](docs/architecture/08-frontend.md)). Playwright tests drive
-> the whole flow in a real browser against the real backend; deployment (Phase 12) remains. See
-> [the implementation plan](docs/architecture/04-implementation-plan.md).
+> **Status: all 12 phases built.** The web app and API cover the whole flow. A user signs
+> in, describes a goal and attaches files. The Manager Agent plans the steps, and the user can
+> approve the plan. Specialised agents do the work in dependency order (in parallel where
+> possible), and sensitive tool calls wait for approval. The Verification Agent checks the
+> result, with up to two targeted repair rounds, and only a verified report is delivered, as
+> PDF, Word, CSV or JSON. Progress streams live, users' data is isolated by the API and by
+> row-level security, and work survives worker crashes. Every automated test uses a scripted
+> model: no real AI provider, search API or Supabase project has been run yet. See the
+> [acceptance checklist](docs/acceptance-checklist.md) for what is verified and how.
+
+## Documentation
+
+- [Deployment](docs/deployment/README.md): production install with Docker Compose and Supabase
+- [User guide](docs/user-guide/README.md)
+- [Acceptance checklist](docs/acceptance-checklist.md): each requirement mapped to code and tests
+- Architecture: [requirements and decisions](docs/architecture/01-requirements-risks-decisions.md),
+  [system](docs/architecture/02-system-architecture.md),
+  [agents and workflow](docs/architecture/03-agents-tools-workflow.md),
+  [providers](docs/architecture/05-providers.md),
+  [tools and agents](docs/architecture/06-tools-and-agents.md),
+  [orchestration](docs/architecture/07-orchestration.md),
+  [frontend and E2E](docs/architecture/08-frontend.md),
+  [dependencies](docs/architecture/dependencies.md)
+- [API contracts](docs/api/api-contracts.md) (live OpenAPI at `/api/docs`),
+  [database schema](docs/database/schema.md), [security](docs/security/README.md)
 
 ## Repository layout
 
@@ -25,16 +38,21 @@ backend/         FastAPI application (Python 3.12, uv)
   migrations/    Alembic migrations
   tests/         unit and integration tests
 frontend/        React + TypeScript + Vite + Tailwind (pnpm)
+  src/           app · features · components · services (Zod-validated API client)
+  tests/         vitest;  e2e/  Playwright against the real stack
+sandbox-runner/  isolated code execution service
 docs/            architecture, API, database, security, deployment, user guide
-infrastructure/  container and database bootstrap files
-docker-compose.yml
+infrastructure/  database bootstrap and the production database role
+scripts/         smoke-prod.sh (production stack smoke test)
+docker-compose.yml       local development
+docker-compose.prod.yml  production (see docs/deployment)
 ```
 
 Module boundaries are enforced in CI by `import-linter` (see `backend/pyproject.toml`).
 
 ## Prerequisites
 
-- Docker with Compose v2, **or** for running without containers: Python 3.12, [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22, pnpm 10, PostgreSQL 16.
+- Docker with Compose v2, **or** for running without containers: Python 3.12, [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22.22+, pnpm 10, PostgreSQL 16.
 
 ## Quick start (Docker)
 
@@ -57,6 +75,7 @@ docker compose up --build
 ```bash
 cp .env.example .env            # point MAP_DATABASE_URL at your Postgres
 make setup
+cd backend && uv run alembic upgrade head
 cd backend && uv run uvicorn --factory app.main:create_app --reload
 cd backend && uv run python -m app.workers.file_processor   # in another terminal
 cd backend && uv run python -m app.workers.workflow_worker  # and another
@@ -69,6 +88,8 @@ cd frontend && pnpm dev         # proxies /api to http://localhost:8000
 make check            # everything CI runs
 make backend-check    # ruff, format, mypy (strict), import contracts, pytest
 make frontend-check   # eslint, prettier, tsc, vitest, production build
+make e2e              # Playwright against the real backend (needs Postgres, database map_e2e)
+scripts/smoke-prod.sh # build and smoke-test the production compose stack (needs Docker)
 ```
 
 Backend tests that need a database use `MAP_TEST_DATABASE_URL`

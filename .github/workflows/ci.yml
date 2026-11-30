@@ -138,3 +138,12 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report
           retention-days: 7
+
+  deploy-smoke:
+    # Builds the production images from their Dockerfiles and runs the production compose
+    # stack end to end (scripts/smoke-prod.sh): migrations as the map_app role, nginx proxy,
+    # security headers, sign-up and sign-in.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/smoke-prod.sh
