@@ -59,18 +59,20 @@ schemas becomes the single source of truth from Phase 3; this file is the design
 `Task`: `{id, title, goal, instructions, domain, status, settings, files:[FileSummary], current_workflow:{id, status, version_no}, created_at, updated_at, completed_at}`
 
 ### Workflows `/workflows`
+Implemented in Phase 7 (others in the table are planned and marked):
+
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/workflows/{id}` | status, plan rationale, budgets/usage, timestamps |
-| GET | `/workflows/{id}/plan` | `{nodes:[{id,key,agent,objective,tools,condition,requires_approval,status}], edges:[{from,to}]}` |
-| POST | `/workflows/{id}/start` | when plan approval is required (equivalent to approving the PLAN approval request) |
-| POST | `/workflows/{id}/cancel` | `202`; idempotent |
-| GET | `/workflows/{id}/nodes` | node list with status, attempts, timings |
-| GET | `/workflows/{id}/nodes/{node_id}` | node + executions[] (attempt, status, error, timings) + output summary |
-| GET | `/workflows/{id}/nodes/{node_id}/output` | full validated output payload |
-| GET | `/workflows/{id}/logs` | `?level=&node_id=&cursor=` |
-| GET | `/workflows/{id}/events` | **SSE** stream (see §3) |
-| GET | `/tasks/{id}/workflows` | all versions for a task |
+| GET | `/workflows/{id}` | `Workflow` below: status, domain, criteria, rationale, nodes with status/attempts/dependencies, usage, timestamps |
+| GET | `/workflows/{id}/events` | JSON page: `?after=<event id>&limit=≤500` → `{items:[{id,type,payload,created_at}], last_id, finished}` |
+| GET | `/workflows/{id}/events/stream` | **SSE** stream (see §3); `?after=` or `Last-Event-ID` resumes |
+| POST | `/tasks/{id}/cancel` | `202 {task}`; sets `cancel_requested`; workers stop running steps within ~1 s; `409` if the run already ended |
+| POST | `/workflows/{id}/start` | *Phase 8*: same as approving the PLAN approval request |
+| GET | `/workflows/{id}/nodes/{node_id}` | *Phase 8*: node + executions[] + output summary |
+| GET | `/workflows/{id}/logs` | *Phase 8*: `?level=&node_id=&cursor=` |
+| GET | `/tasks/{id}/workflows` | *Phase 8*: all versions for a task |
+
+`Workflow`: `{id, task_id, version_no, status, domain, rationale, criteria[], nodes:[{id, key, role, objective, status, depends_on[], is_system, attempts, max_attempts, condition, updated_at}], cancel_requested, failure_reason, usage_tokens, started_at, finished_at, created_at}`
 
 ### Agents `/agents`
 `GET /agents` (catalogue: role, description, input/output schema, tools, availability e.g. Research "unavailable: no search provider configured") · `GET /agents/{role}`
@@ -96,13 +98,24 @@ schemas becomes the single source of truth from Phase 3; this file is the design
 
 ## 3. Real-time updates (SSE)
 
-`GET /api/v1/workflows/{id}/events` — `text/event-stream`.
+`GET /api/v1/workflows/{id}/events/stream` — `text/event-stream`.
 
-- Auth: `EventSource` can't set headers, so the client first calls `POST /workflows/{id}/events/ticket` → `{ticket}` (single-use, 60 s, bound to user+workflow), then opens `…/events?ticket=…`. No tokens in long-lived URLs.
-- Each event: `id: <workflow_events.id>`, `event: <type>`, `data: <json>`. On reconnect the browser sends `Last-Event-ID`; server replays rows with `id > last` then streams live (Postgres `LISTEN map_events`, polling fallback every 2 s).
-- Heartbeat comment every 15 s. Server closes the stream after the workflow reaches a terminal state + final event.
-- Event types: `workflow.status`, `task.status`, `node.status`, `node.attempt`, `approval.requested`, `approval.decided`, `verification.completed`, `result.ready`, `log` (info+ only).
-- The UI treats SSE as a cache-invalidation signal and refetches via TanStack Query, so a missed event can never show stale state for long.
+- Auth: the normal `Authorization: Bearer` header. The browser client reads the stream with
+  `fetch` (not `EventSource`, which cannot send headers), so no token ever goes in a URL and
+  no separate ticket endpoint is needed (this replaces the ticket design planned earlier).
+- Each event: `id: <workflow_events.id>`, `event: <type>`, `data: {"type","payload","created_at"}`.
+  Events are rows written in the same transaction as the state change they describe, so
+  replay is exact: a client that reconnects with `Last-Event-ID` (or `?after=`) receives every
+  row with a larger id, then live ones. The server polls Postgres once a second per stream,
+  with a short transaction per poll, so an idle stream holds no connection.
+- `retry: 2000` first; a `: keep-alive` comment every 15 s; after the workflow is terminal and
+  every event has been sent, a final `event: end` and the stream closes. Streams also close
+  after 15 minutes; reconnecting loses nothing.
+- Event types emitted now: `task.status`, `workflow.status`, `node.status` (with `attempt`,
+  `retry_in_s`, `error`, `reason` where relevant), `plan.ready`, `approval.requested`,
+  `approval.closed`, `cancel.requested`, `verification`, `result.ready`.
+- The UI treats events as a cache-invalidation signal and refetches through TanStack Query, so
+  a missed event can never leave stale state on screen for long.
 
 ## 4. Example payloads
 

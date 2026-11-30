@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     parser_memory_limit_mb: int = Field(default=1024, ge=128)
     extracted_text_max_chars: int = 5_000_000
     file_processing_max_attempts: int = 3
+    # Steps one workflow worker runs at the same time.
+    workflow_worker_concurrency: int = Field(default=4, ge=1, le=32)
 
     # --- Malware scanning (optional ClamAV clamd) ---
     clamav_host: str | None = None

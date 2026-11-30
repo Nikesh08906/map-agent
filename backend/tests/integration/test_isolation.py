@@ -46,6 +46,25 @@ async def _task_url(owner: Account) -> str:
     return f"/api/v1/tasks/{r.json()['id']}"
 
 
+async def _workflow_url(owner: Account) -> str:
+    r = await owner.client.post(
+        "/api/v1/tasks", headers=owner.auth, json={"goal": "Summarise my private quarterly numbers"}
+    )
+    return f"/api/v1/workflows/{r.json()['current_workflow']['id']}"
+
+
+async def _workflow_events_url(owner: Account) -> str:
+    return f"{await _workflow_url(owner)}/events"
+
+
+async def _workflow_stream_url(owner: Account) -> str:
+    return f"{await _workflow_url(owner)}/events/stream"
+
+
+async def _task_cancel_url(owner: Account) -> str:
+    return f"{await _task_url(owner)}/cancel"
+
+
 CASES: list[Case] = [
     Case("DELETE", "/api/v1/auth/sessions/{session_id}", _session_url),
     Case("GET", "/api/v1/files/{file_id}", _file_url),
@@ -53,6 +72,10 @@ CASES: list[Case] = [
     Case("DELETE", "/api/v1/files/{file_id}", _file_url),
     Case("GET", "/api/v1/tasks/{task_id}", _task_url),
     Case("DELETE", "/api/v1/tasks/{task_id}", _task_url),
+    Case("POST", "/api/v1/tasks/{task_id}/cancel", _task_cancel_url),
+    Case("GET", "/api/v1/workflows/{workflow_id}", _workflow_url),
+    Case("GET", "/api/v1/workflows/{workflow_id}/events", _workflow_events_url),
+    Case("GET", "/api/v1/workflows/{workflow_id}/events/stream", _workflow_stream_url),
 ]
 
 # Routes with path parameters that are not user-owned resources.
@@ -89,6 +112,11 @@ async def test_other_users_resources_are_invisible(case: Case, sign_up: SignUp) 
     # The owner's resource is untouched and still reachable by the owner.
     if case.method == "DELETE" and "/sessions/" not in url:
         assert (await owner.client.get(url, headers=owner.auth)).status_code == 200
+    if url.endswith("/cancel"):  # the owner's run was not cancelled
+        task = await owner.client.get(url.removesuffix("/cancel"), headers=owner.auth)
+        wf_id = task.json()["current_workflow"]["id"]
+        wf = await owner.client.get(f"/api/v1/workflows/{wf_id}", headers=owner.auth)
+        assert wf.json()["cancel_requested"] is False
     still_there = await owner.client.get("/api/v1/auth/sessions", headers=owner.auth)
     assert len(still_there.json()) >= 1
 

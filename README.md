@@ -4,12 +4,15 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 6d of 12 (all specialist agents).** Database, authentication, file upload
-> and safe processing, tasks, row-level security, the AI provider layer, the tool framework,
-> the isolated code sandbox, SSRF-guarded web access, and eight of the nine agents (Data,
-> Document, Coding, Research, Visualization, Analysis, Verification, Report) are in place.
-> The Manager Agent, planner and workflow engine arrive in Phase 7, so tasks are still only
-> queued. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+> **Status: Phase 7 of 12 (orchestration).** Database, authentication, file upload and safe
+> processing, tasks, row-level security, the AI provider layer, the tool framework, the
+> isolated code sandbox, SSRF-guarded web access, all nine agents, and the workflow engine are
+> in place: a task is planned by the Manager Agent, the plan is validated, steps run in
+> dependency order (in parallel where possible) on any number of workflow workers, results
+> are verified before a report is delivered, and progress streams over SSE. Deciding approvals
+> (plan and sensitive tools) and the repair loop after a failed verification arrive in
+> Phase 8; until then, tasks with plan approval on wait. The frontend is still a shell. See
+> [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
 
@@ -39,6 +42,8 @@ docker compose up --build
 
 - Web app: http://localhost:5173
 - The `file-worker` service processes uploads (scanning, text extraction, indexing).
+- The `workflow-worker` service plans tasks and runs their agents; scale it with
+  `docker compose up --scale workflow-worker=3`. Agents need an AI provider key in `.env`.
 - `sandbox-runner` runs code jobs in throw-away containers; set `MAP_SANDBOX_TOKEN` in `.env` first.
 - Optional malware scanning: set `MAP_CLAMAV_HOST=clamav` in `.env` and run `docker compose --profile scan up`.
 - API docs: http://localhost:8000/api/docs
@@ -51,6 +56,7 @@ cp .env.example .env            # point MAP_DATABASE_URL at your Postgres
 make setup
 cd backend && uv run uvicorn --factory app.main:create_app --reload
 cd backend && uv run python -m app.workers.file_processor   # in another terminal
+cd backend && uv run python -m app.workers.workflow_worker  # and another
 cd frontend && pnpm dev         # proxies /api to http://localhost:8000
 ```
 
