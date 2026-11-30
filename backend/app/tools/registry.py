@@ -17,6 +17,7 @@ from app.tools.data_tools import (
     RecomputeTool,
 )
 from app.tools.document_tools import ImageMetaTool, KnowledgeSearchTool, ReadDocumentTool
+from app.tools.web_tools import WebFetchTool, WebSearchTool
 
 TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
     ReadTabularTool,
@@ -34,6 +35,8 @@ TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
     LintTool,
     RunTestsTool,
     ExecuteTool,
+    WebSearchTool,
+    WebFetchTool,
 )
 
 

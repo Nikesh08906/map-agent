@@ -122,6 +122,13 @@ class Settings(BaseSettings):
     sandbox_token: SecretStr | None = None
     sandbox_timeout_seconds: int = Field(default=60, ge=1, le=900)
 
+    # --- Web research. No key = the Research Agent and web.search report "unavailable". ---
+    search_provider: Literal["brave", "tavily"] | None = None
+    search_api_key: SecretStr | None = None
+    web_fetch_max_bytes: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
+    web_fetch_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    web_user_agent: str = "MAP-research/0.1 (+https://github.com/Nikesh08906/map-agent)"
+
     # --- Rate limits (per API process; see docs/security for multi-instance notes) ---
     login_max_failures: int = 5
     login_failure_window_seconds: int = 900
@@ -145,6 +152,8 @@ class Settings(BaseSettings):
         "mistral_api_key",
         "sandbox_url",
         "sandbox_token",
+        "search_provider",
+        "search_api_key",
         mode="before",
     )
     @classmethod

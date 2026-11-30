@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from app.core.config import Settings
 from app.core.states import ToolRisk
 from app.db.session import Database
+from app.security.url_guard import Resolver
 from app.storage.base import ObjectStore
 
 MAX_LOGGED_STRING = 200
@@ -64,6 +65,10 @@ class ToolRuntime:
     node_id: uuid.UUID | None = None
     # Tests inject a transport to stand in for the sandbox-runner service.
     sandbox_transport: httpx.AsyncBaseTransport | None = None
+    # ...and for web search, page fetches and DNS (None = the real network).
+    search_transport: httpx.AsyncBaseTransport | None = None
+    web_transport: httpx.AsyncBaseTransport | None = None
+    web_resolver: Resolver | None = None
 
 
 class Tool[In: BaseModel, Out: BaseModel](ABC):
