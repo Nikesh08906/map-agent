@@ -144,3 +144,80 @@ Tests: `tests/integration/test_coding.py` (approval gating, checkpoint reuse, di
 paths, syntax errors, no-sandbox behaviour) against a stand-in for the runner API, and
 `tests/integration/test_sandbox_live.py`, which runs the backend client against a real runner
 when `MAP_TEST_SANDBOX_URL` is set (run locally for this phase; not in CI).
+
+## 6c: web research, charts, analysis
+
+### Web tools (`tools/web/`, `tools/web_tools.py`, `security/url_guard.py`)
+
+Both web tools have risk `EXTERNAL_READ` and **require approval**: search queries are sent to
+a third party and fetched URLs reveal what the task is about. Each call takes a batch (up to
+5 queries or 8 URLs), so the user approves one card per step; the approval is bound to the
+exact batch by its hash.
+
+- `web.search` calls Brave Search or Tavily (`MAP_SEARCH_PROVIDER`, `MAP_SEARCH_API_KEY`).
+  Only the fixed provider endpoint is called, the key goes in a header, results with non-http
+  URLs are dropped. With no key, the tool reports `search_unavailable` and the catalogue shows
+  the Research Agent as unavailable.
+- `web.fetch` goes through the SSRF guard on **every hop**: http(s) only, no credentials in
+  the URL, ports 80/443 only, no `localhost`/`.local`/`.internal` names, and every address the
+  name resolves to must be public (loopback, private, link-local incl. cloud metadata, CGNAT,
+  multicast, reserved, IPv6 ULA and IPv4-mapped forms are refused). The request then goes to
+  the **checked IP**, with the real host name in the `Host` header and as TLS SNI (so the
+  certificate is still checked against the name), which defeats DNS rebinding. Redirects are
+  followed by hand (max 5), each one checked again. Proxies from the environment are ignored
+  for the same reason. Bodies are capped after decompression (2 MB default), only text, HTML,
+  JSON, XML and CSV are read, and HTML is reduced to text with the standard-library parser
+  (scripts, styles, templates and SVG dropped; nothing is executed or fetched).
+
+### Research Agent (`agents/research/`)
+
+Plan queries, `web.search` (approval), choose sources from the numbered results,
+`web.fetch` (approval), extract findings per page with exact quotes, then synthesise. Every
+step is checkpointed, so the re-runs after each approval continue where they stopped: no
+repeated model calls and, importantly, no repeated web calls. Code checks each quote against
+the fetched text; unverified findings never reach the synthesis. Synthesised statements must
+cite verified findings or they are dropped, and they come out as `supported` (the quotes are
+checked; whether they imply the statement is the Verification Agent's call). Sources record
+the final URL, fetch time and a SHA-256 of the bytes received.
+
+### Charts (`tools/viz/`, `tools/viz_tools.py`)
+
+`viz.render` draws a bar (vertical or horizontal), line or scatter chart from a **recorded
+computation's** rows; the model never supplies numbers. Columns are checked against the real
+table, rows without numeric values are skipped and counted, and point counts are capped. The
+renderer is pure Python: a small SVG with every label XML-escaped, monochrome (series differ
+by shade, dash pattern and marker shape), plus the same chart as a Vega-Lite spec for
+interactive display. No browser engine or native renderer is involved. Charts are stored in
+the task workspace (`work/charts/<id>.svg` and `.json`); Phase 7 publishes the ones in the
+final result as artifacts.
+
+### Visualization Agent (`agents/visualization/`)
+
+Reads the computations it is given (`data.get_computation`), shows the model their columns
+and a sample of rows, and lets it propose up to N charts by table number. Invalid proposals
+(unknown table or column, unsupported type) are skipped with a warning.
+
+### Analysis Agent (`agents/analysis/`)
+
+Takes the objective and numbered evidence items (claims from earlier steps with their
+confidence) and returns insights and recommendations. Code enforces: every statement cites
+known evidence or is dropped; every number in a statement must appear in the cited evidence,
+otherwise it is marked `uncertain` with a warning; anything resting on uncertain evidence is
+uncertain. An inference is at most `supported`.
+
+### Tests
+
+- `tests/unit/test_web.py`: blocked address classes and URLs, IP pinning and `Host`/SNI,
+  redirect re-checks (including a redirect to cloud metadata), redirect loops, the
+  decompressed size cap against a gzip bomb, fetch errors, Brave and Tavily parsing.
+- `tests/unit/test_viz.py`: spec rules, column checks, escaping (well-formed SVG with a
+  `<script>` label rendered as text), scales, Vega-Lite export.
+- `tests/integration/test_research.py`: both approval stops, checkpoint reuse (one search,
+  one fetch, one planning call across three runs), an internal URL never contacted, an
+  invented quote caught, an uncited statement dropped.
+- `tests/integration/test_viz_analysis.py`: a chart drawn from a real aggregation with the
+  pandas numbers, invalid proposals skipped; analysis citation and number checks.
+
+None of this was run against a real search API or real websites in this phase: there is no
+search key yet, and this environment's outbound traffic goes through a proxy, which the
+fetcher deliberately does not use.

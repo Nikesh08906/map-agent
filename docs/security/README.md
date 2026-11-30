@@ -97,6 +97,19 @@ This file records what is **implemented and tested**. The target design is in
   limits depend on the host's cgroup setup; containers share the host kernel unless gVisor is
   used.
 
+## Web access (Phase 6c)
+
+| Control | Implementation | Tested in |
+|---|---|---|
+| Approval | `web.search` and `web.fetch` both require the user's approval of the exact batch of queries or URLs (hash-bound); the agent's checkpoints make sure approved calls aren't repeated. | `tests/integration/test_research.py` |
+| SSRF guard | http(s) only, no URL credentials, ports 80/443, no internal host names; every resolved address must be public (loopback, RFC 1918, link-local incl. `169.254.169.254`, CGNAT, multicast, reserved, IPv6 ULA and IPv4-mapped all refused). | `tests/unit/test_web.py` |
+| DNS rebinding | The connection goes to the checked IP; the host name is sent as `Host` and TLS SNI so certificates are still verified against it. Environment proxies are ignored because a proxy would resolve the name again. | `tests/unit/test_web.py` |
+| Redirects | Followed manually, max 5, each hop checked again. | `tests/unit/test_web.py` |
+| Size and type | Body capped after decompression (2 MB default, gzip bombs truncated); only text-like types read; HTML reduced to text by the standard-library parser, nothing executed. | `tests/unit/test_web.py` |
+| Search key | `MAP_SEARCH_API_KEY` is a `SecretStr`, sent only in a header to the fixed provider endpoint, never logged; the approval card shows only the queries. | `tests/unit/test_web.py` |
+| Prompt injection | Pages and results are labelled as data in prompts; quotes are checked against fetched text; claims must cite verified findings; numbers in analysis must appear in cited evidence. | `tests/integration/test_research.py`, `test_viz_analysis.py` |
+| Charts | Drawn by code from recorded computations; every label XML-escaped; no script, no external references. | `tests/unit/test_viz.py` |
+
 ## Audit log
 
 Recorded in `audit_logs`: `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,
@@ -117,6 +130,6 @@ In `production` the app refuses to start with the development JWT secret, a secr
 
 ## Not yet implemented
 
-OCR for scanned PDFs (not planned for v1); tool permissions, sandboxed
-code execution, SSRF guard, prompt-injection boundaries (Phase 6); approvals (Phase 8);
+OCR for scanned PDFs (not planned for v1); the approval API and UI (Phase 8; the tools
+already stop and wait for an approval);
 email verification and password reset (not in the v1 spec; would need an email provider).
