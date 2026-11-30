@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import gzip
 import json
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
 
-from app.security.url_guard import BlockedURLError, check_url, is_public
+from app.security.url_guard import BlockedURLError, Resolver, check_url, is_public
 from app.tools.web.extract import html_to_text
-from app.tools.web.fetch import FetchError, fetch_page
+from app.tools.web.fetch import FetchedPage, FetchError, fetch_page
 from app.tools.web.search import SearchError, search
 
 PUBLIC = "93.184.215.14"
 
 
-def resolver(table: dict[str, list[str]]):  # type: ignore[no-untyped-def]
+def resolver(table: dict[str, list[str]]) -> Resolver:
     async def resolve(host: str, port: int) -> list[str]:
         if host not in table:
             raise OSError("no such host")
@@ -102,10 +104,10 @@ def test_html_to_text() -> None:
 DNS = resolver({"example.com": [PUBLIC], "evil.test": ["169.254.169.254"]})
 
 
-def _fetch(handler, **kw):  # type: ignore[no-untyped-def]
-    options = {"max_bytes": 100_000, "timeout_s": 5, "user_agent": "test-agent"}
+async def _fetch(handler: Callable[[httpx.Request], httpx.Response], **kw: Any) -> FetchedPage:
+    options: dict[str, Any] = {"max_bytes": 100_000, "timeout_s": 5, "user_agent": "test-agent"}
     options.update(kw)
-    return fetch_page(
+    return await fetch_page(
         options.pop("url", "https://example.com/page"),
         transport=httpx.MockTransport(handler),
         resolver=DNS,

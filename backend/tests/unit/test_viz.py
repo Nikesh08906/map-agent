@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from defusedxml.ElementTree import fromstring
+from typing import Any
+
 import pytest
+from defusedxml.ElementTree import fromstring
 from pydantic import ValidationError
 
 from app.tools.viz.render import ChartError, ChartSpec, nice_ticks, prepare, render_svg, vega_lite
 
 COLUMNS = ["region", "rev", "cost"]
-ROWS = [
+ROWS: list[dict[str, Any]] = [
     {"region": "East", "rev": 5000, "cost": 3100},
     {"region": "<script>alert(1)</script>", "rev": 1590, "cost": None},
     {"region": "North", "rev": None, "cost": None},  # nothing to plot
@@ -23,7 +25,7 @@ def test_spec_rules() -> None:
     with pytest.raises(ValidationError):
         ChartSpec(type="line", x="a", y=["b"], horizontal=True)
     with pytest.raises(ValidationError):
-        ChartSpec(type="pie", x="a", y=["b"])  # type: ignore[arg-type]
+        ChartSpec.model_validate({"type": "pie", "x": "a", "y": ["b"]})
 
 
 def test_prepare_checks_columns_and_skips_empty_rows() -> None:
@@ -41,7 +43,7 @@ def test_prepare_checks_columns_and_skips_empty_rows() -> None:
 @pytest.mark.parametrize("kind", ["bar", "line", "scatter"])
 def test_svg_is_valid_and_escaped(kind: str) -> None:
     spec = ChartSpec(
-        type=kind,  # type: ignore[arg-type]
+        type=kind,
         x="cost" if kind == "scatter" else "region",
         y=["rev"] if kind == "scatter" else ["rev", "cost"],
         title='Revenue & "cost"',
