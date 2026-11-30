@@ -110,7 +110,7 @@ node count ≤ 20, depth ≤ 10; deliverables reachable. Then code adds `verify`
 leaves) and `report` (depends on `verify`). Policy inserts approval requirements for any node
 whose tools include an approval-gated tool.
 
-## 5. State machines (single source: `orchestration/states.py`)
+## 5. State machines (single source: `app/core/states.py`)
 
 **Task**
 ```

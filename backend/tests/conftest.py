@@ -1,31 +1,147 @@
 from __future__ import annotations
 
+import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 
 import httpx
 import pytest
+from alembic import command
+from alembic.config import Config
 from asgi_lifespan import LifespanManager
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.config import Environment, Settings
+from app.db.base import Base
 from app.main import create_app
 
 TEST_DATABASE_URL = os.environ.get(
     "MAP_TEST_DATABASE_URL", "postgresql+asyncpg://map:map@localhost:5432/map_test"
 )
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PASSWORD = "correct horse battery staple"
+
+
+def alembic_config() -> Config:
+    cfg = Config(os.path.join(BACKEND_DIR, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(BACKEND_DIR, "migrations"))
+    return cfg
+
+
+def _run_alembic(fn: Callable[[], None]) -> None:
+    previous = os.environ.get("MAP_DATABASE_URL")
+    os.environ["MAP_DATABASE_URL"] = TEST_DATABASE_URL
+    try:
+        fn()
+    finally:
+        if previous is None:
+            os.environ.pop("MAP_DATABASE_URL", None)
+        else:
+            os.environ["MAP_DATABASE_URL"] = previous
+
+
+@pytest.fixture(scope="session")
+async def migrated_db() -> AsyncIterator[AsyncEngine]:
+    """Fresh schema for the run: wipe, then apply every migration from scratch."""
+    engine = create_async_engine(TEST_DATABASE_URL)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    cfg = alembic_config()
+    # env.py runs its own event loop, so run it in a worker thread.
+    await asyncio.to_thread(_run_alembic, lambda: command.upgrade(cfg, "head"))
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def db(migrated_db: AsyncEngine) -> AsyncEngine:
+    """Empty every table before the test (keeps the schema)."""
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    async with migrated_db.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    return migrated_db
 
 
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
-        environment=Environment.TEST, database_url=TEST_DATABASE_URL, log_json=True, _env_file=None
+        environment=Environment.TEST,
+        database_url=TEST_DATABASE_URL,
+        log_json=True,
+        _env_file=None,  # type: ignore[call-arg]
     )
+
+
+async def _client_for(settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(settings)
+    async with LifespanManager(app) as manager:
+        transport = httpx.ASGITransport(app=manager.app)
+        # https so the Secure refresh cookie is stored and sent like a browser would.
+        async with httpx.AsyncClient(transport=transport, base_url="https://test") as c:
+            c.app = app  # type: ignore[attr-defined]
+            yield c
 
 
 @pytest.fixture
 async def client(settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(settings)
-    async with LifespanManager(app) as manager:
-        transport = httpx.ASGITransport(app=manager.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-            yield c
+    async for c in _client_for(settings):
+        yield c
+
+
+@pytest.fixture
+async def api(db: AsyncEngine, settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
+    """Client against a clean, migrated database."""
+    async for c in _client_for(settings):
+        yield c
+
+
+@dataclass
+class Account:
+    email: str
+    password: str
+    user_id: str
+    access_token: str
+    client: httpx.AsyncClient
+
+    @property
+    def auth(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.access_token}"}
+
+
+XHR = {"X-Requested-With": "XMLHttpRequest"}
+
+SignUp = Callable[..., Awaitable[Account]]
+
+
+@pytest.fixture
+async def sign_up(db: AsyncEngine, settings: Settings) -> AsyncIterator[SignUp]:
+    """Create a user and log in, each with its own client (own cookie jar)."""
+    clients: list[tuple[httpx.AsyncClient, LifespanManager]] = []
+
+    async def _make(
+        email: str = "ada@example.com", password: str = PASSWORD, name: str = "Ada"
+    ) -> Account:
+        app = create_app(settings)
+        manager = LifespanManager(app)
+        await manager.__aenter__()
+        c = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=manager.app), base_url="https://test"
+        )
+        clients.append((c, manager))
+        r = await c.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": password, "display_name": name},
+        )
+        assert r.status_code == 201, r.text
+        r = await c.post("/api/v1/auth/login", json={"email": email, "password": password})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        return Account(email, password, body["user"]["id"], body["access_token"], c)
+
+    yield _make
+    for c, manager in clients:
+        await c.aclose()
+        await manager.__aexit__(None, None, None)

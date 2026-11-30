@@ -45,3 +45,13 @@ class ForbiddenError(AppError):
     status_code = 403
     code = "forbidden"
     title = "Forbidden"
+
+
+class RateLimitedError(AppError):
+    status_code = 429
+    code = "rate_limited"
+    title = "Too many requests"
+
+    def __init__(self, retry_after: int, detail: str | None = None) -> None:
+        super().__init__(detail or "Too many requests. Try again later.")
+        self.retry_after = retry_after

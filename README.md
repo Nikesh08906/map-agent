@@ -4,9 +4,10 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 2 of 12 (repository and infrastructure).** The app shell, API skeleton,
-> database connectivity, tooling and CI are in place. Authentication, tasks, agents and the
-> workflow engine are not implemented yet. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+> **Status: Phase 3 of 12 (database and authentication).** Full database schema and
+> migrations, registration, login, refresh-token rotation, sessions, audit log and the
+> cross-user isolation test harness are in place. Tasks, files, agents and the workflow engine
+> are not implemented yet; the frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
 
@@ -74,3 +75,4 @@ secret or wildcard CORS.
 - [Dependencies](docs/architecture/dependencies.md)
 - [Database design](docs/database/schema.md)
 - [API contracts](docs/api/api-contracts.md)
+- [Security controls](docs/security/README.md)
