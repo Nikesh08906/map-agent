@@ -80,7 +80,7 @@ async def test_data_agent_numbers_come_from_computation(tool_env: MakeToolEnv) -
     assert any("8 rows and 5 columns; 1 duplicate rows" in t for t in texts)
     assert any("first is East with sum_revenue = 5,000" in t for t in texts)
     assert any("Widget (6,700); Gadget (1,590)" in t for t in texts)
-    assert any("1 of 7 values in revenue" in t for t in texts)
+    assert any("1 of 7 values in revenue" in t for t in texts), (texts, out.warnings)
     computed = [c for c in out.claims if c.evidence[0].kind == "computation"]
     ids = {str(c.id) for c in out.computations}
     assert all(c.evidence[0].ref in ids for c in computed)
