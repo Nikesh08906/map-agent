@@ -34,7 +34,7 @@ def resolver(table: dict[str, list[str]]):  # type: ignore[no-untyped-def]
         "192.168.1.1",
         "169.254.169.254",  # cloud metadata
         "100.64.0.1",  # CGNAT
-        "0.0.0.0",
+        "0.0.0.0",  # noqa: S104 - an address under test, not a bind
         "224.0.0.1",
         "::1",
         "fd00::1",  # unique local
@@ -224,7 +224,9 @@ async def test_brave_and_tavily_results_are_parsed() -> None:
             200, json={"results": [{"title": "T", "url": "https://t.test/", "content": "tt"}]}
         )
 
-    hits = await search("tavily", "k", "q", count=2, timeout_s=5, transport=httpx.MockTransport(tavily))
+    hits = await search(
+        "tavily", "k", "q", count=2, timeout_s=5, transport=httpx.MockTransport(tavily)
+    )
     assert hits[0].snippet == "tt"
 
     with pytest.raises(SearchError) as info:

@@ -17,6 +17,7 @@ from typing import Any, ClassVar, Protocol
 from pydantic import BaseModel
 
 from app.agents.contracts import AgentOutputBase
+from app.core.config import Settings
 from app.core.states import AgentRole, LogLevel
 from app.providers.client import LLMClient
 from app.tools.context import ToolContext
@@ -101,3 +102,8 @@ class Agent[In: BaseModel, Out: AgentOutputBase](ABC):
 
     @abstractmethod
     async def run(self, inp: In, ctx: AgentContext) -> Out: ...
+
+    @classmethod
+    def unavailable_reason(cls, settings: Settings) -> str | None:
+        """Why the agent can't run with this configuration, beyond needing a model."""
+        return None

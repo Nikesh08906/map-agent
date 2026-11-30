@@ -9,9 +9,15 @@ from app.agents.base import Agent
 from app.agents.coding.agent import CodingAgent
 from app.agents.data.agent import DataAgent
 from app.agents.document.agent import DocumentAgent
+from app.agents.research.agent import ResearchAgent
 from app.core.states import AgentRole
 
-IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (DataAgent, DocumentAgent, CodingAgent)
+IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (
+    DataAgent,
+    DocumentAgent,
+    CodingAgent,
+    ResearchAgent,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,12 +34,6 @@ PLANNED: tuple[PlannedAgent, ...] = (
         "Manager Agent",
         "Understands the goal, plans the workflow and chooses agents.",
         "Phase 7",
-    ),
-    PlannedAgent(
-        AgentRole.RESEARCH,
-        "Research Agent",
-        "Searches the web and cites sources. Needs a search API key.",
-        "Phase 6c",
     ),
     PlannedAgent(
         AgentRole.ANALYSIS,
