@@ -90,4 +90,4 @@ async def test_memory_limit_stops_runaway_parsing(tmp_path: Path, memory_mb: int
     data = b"[" + b"1.5," * 6_000_000 + b"1.5]"
     outcome = await parse(tmp_path, data, FileType.JSON, "big.json", memory_mb=memory_mb)
     assert not outcome.ok
-    assert outcome.code in {"too_complex", "parser_crashed"}
+    assert outcome.code == "too_complex"
