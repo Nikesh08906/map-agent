@@ -1,0 +1,102 @@
+[project]
+name = "map-backend"
+version = "0.1.0"
+description = "MAP - Multi-Agent Task Automation Platform (backend)"
+requires-python = ">=3.12,<3.14"
+# Direct dependencies are pinned exactly; transitive pins live in uv.lock.
+# Each dependency and its purpose is recorded in docs/architecture/dependencies.md.
+dependencies = [
+    "fastapi==0.163.1",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.14.3",
+    "pydantic-settings==2.16.3",
+    "sqlalchemy[asyncio]==2.1.8",
+    "asyncpg==0.32.0",
+    "alembic==1.20.1",
+    "structlog==26.1.0",
+    "prometheus-client==0.26.0",
+    "httpx==0.28.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.5",
+    "mypy==2.4.1",
+    "import-linter==2.16",
+    "asgi-lifespan==2.1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.uv]
+# Only resolve releases that are at least ~2 weeks old at pin time.
+exclude-newer = "2026-11-16T00:00:00Z"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM", "PT"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+markers = [
+    "db: needs a reachable PostgreSQL (MAP_DATABASE_URL)",
+    "live: calls real external providers; never run in CI by default",
+]
+addopts = "-m 'not live' --strict-markers"
+
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture (higher layers may import lower, never the reverse)"
+type = "layers"
+layers = [
+    "app.main",
+    "app.api",
+    "app.services",
+    "app.orchestration",
+    "app.agents",
+    "app.tools",
+    "app.providers | app.storage | app.security",
+    "app.repositories",
+    "app.models | app.schemas",
+    "app.db",
+    "app.observability",
+    "app.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "Agents never touch the database or repositories directly"
+type = "forbidden"
+source_modules = ["app.agents"]
+forbidden_modules = ["app.db", "app.repositories", "app.models", "sqlalchemy"]
+
+[[tool.importlinter.contracts]]
+name = "Providers are independent of agents and orchestration"
+type = "forbidden"
+source_modules = ["app.providers"]
+forbidden_modules = ["app.agents", "app.orchestration", "app.services", "app.api"]
