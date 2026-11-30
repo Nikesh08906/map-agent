@@ -24,6 +24,7 @@ KILLED_BY_LIMIT = frozenset({-9, -24, 137})  # SIGKILL, SIGXCPU
 class ProcessOutcome:
     returncode: int | None
     timed_out: bool
+    stderr_tail: str = ""  # for server logs only; may contain input text, never shown to users
 
     @property
     def hit_limit(self) -> bool:
@@ -60,23 +61,38 @@ async def run_isolated(
         "OMP_NUM_THREADS": "1",
         "OPENBLAS_NUM_THREADS": "1",
     }
-    process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        "-m",
-        module,
-        *args,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-        env=env,
-        cwd=str(workdir),
-        preexec_fn=_limits(memory_mb, timeout_s, max_file_mb),
-    )
+    err_path = workdir / ".stderr"
+    err = err_path.open("wb")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-I",
+            "-m",
+            module,
+            *args,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=err,
+            env=env,
+            cwd=str(workdir),
+            preexec_fn=_limits(memory_mb, timeout_s, max_file_mb),
+        )
+    finally:
+        err.close()
     try:
         await asyncio.wait_for(process.wait(), timeout=timeout_s + 5)
     except TimeoutError:
         process.kill()
         await process.wait()
-        return ProcessOutcome(returncode=None, timed_out=True)
-    return ProcessOutcome(returncode=process.returncode, timed_out=False)
+        return ProcessOutcome(returncode=None, timed_out=True, stderr_tail=_tail(err_path))
+    return ProcessOutcome(
+        returncode=process.returncode, timed_out=False, stderr_tail=_tail(err_path)
+    )
+
+
+def _tail(path: Path, limit: int = 2000) -> str:
+    try:
+        data = path.read_bytes()[-limit:]
+    except OSError:
+        return ""
+    return data.decode("utf-8", "replace")
