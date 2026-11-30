@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import defusedxml.ElementTree as ET
+from defusedxml.ElementTree import fromstring
 import pytest
 from pydantic import ValidationError
 
@@ -48,7 +48,7 @@ def test_svg_is_valid_and_escaped(kind: str) -> None:
     )
     rows = [{**r, "cost": r["cost"] if r["cost"] is not True else 1} for r in ROWS]
     svg = render_svg(spec, prepare(spec, COLUMNS, rows))
-    root = ET.fromstring(svg)  # well-formed XML
+    root = fromstring(svg)  # well-formed XML
     assert root.tag.endswith("svg")
     assert "<script" not in svg
     assert "&lt;script&gt;" in svg or kind == "scatter"
@@ -58,7 +58,7 @@ def test_svg_is_valid_and_escaped(kind: str) -> None:
 def test_horizontal_bars_and_vega_lite() -> None:
     spec = ChartSpec(type="bar", x="region", y=["rev"], horizontal=True, title="Rev")
     prepared = prepare(spec, COLUMNS, ROWS)
-    ET.fromstring(render_svg(spec, prepared))
+    fromstring(render_svg(spec, prepared))
     vl = vega_lite(spec, prepared)
     assert vl["mark"] == "bar"
     assert vl["encoding"]["y"]["field"] == "x"  # categories on the vertical axis
