@@ -4,15 +4,17 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 9 of 12 (results and exports).** The backend is functionally complete:
-> database, authentication, file upload and safe processing, tasks, row-level security, the
-> AI provider layer, the tool framework, the isolated code sandbox, SSRF-guarded web access,
-> all nine agents and the workflow engine. A task is planned by the Manager Agent, the person
-> approves the plan and any sensitive tool call, steps run in dependency order (in parallel
-> where possible), a failed verification triggers up to two targeted repair rounds, and only
-> a verified report is delivered: as Markdown, PDF and Word, with CSV/JSON data exports and
-> authorised downloads. Progress streams over SSE; runs can be repeated and browsed. The
-> frontend is still a shell (Phase 10). See
+> **Status: Phase 10 of 12 (web app).** The backend is functionally complete: database,
+> authentication, file upload and safe processing, tasks, row-level security, the AI provider
+> layer, the tool framework, the isolated code sandbox, SSRF-guarded web access, all nine
+> agents and the workflow engine. A task is planned by the Manager Agent, the person approves
+> the plan and any sensitive tool call, steps run in dependency order (in parallel where
+> possible), a failed verification triggers up to two targeted repair rounds, and only a
+> verified report is delivered: as Markdown, PDF and Word, with CSV/JSON data exports and
+> authorised downloads. The web app covers sign-in, creating tasks with files, live progress
+> over SSE, approvals, results with downloads, the agent catalogue, the file library and
+> account settings ([frontend notes](docs/architecture/08-frontend.md)). Browser end-to-end
+> tests (Phase 11) and deployment (Phase 12) remain. See
 > [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { session } from './session'
+
 /** RFC 9457 problem+json body returned by the MAP API. */
 export const problemSchema = z.object({
   type: z.string(),
@@ -28,54 +30,99 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE = '/api/v1'
+export const API_BASE = '/api/v1'
 
-function withDefaultHeaders(headers: HeadersInit | undefined): Headers {
-  const merged = new Headers(headers)
-  if (!merged.has('Accept')) merged.set('Accept', 'application/json')
-  return merged
+type RequestOptions = Omit<RequestInit, 'body'> & {
+  acceptStatuses?: number[]
+  /** Sent as JSON. */
+  json?: unknown
+  body?: BodyInit
+  /** Set false for the auth endpoints themselves, so a 401 there never loops. */
+  retryAuth?: boolean
+}
+
+let refreshing: Promise<boolean> | null = null
+let refreshHandler: (() => Promise<boolean>) | null = null
+
+/** The auth module registers how to refresh; one refresh is shared by concurrent 401s. */
+export function setRefreshHandler(handler: () => Promise<boolean>): void {
+  refreshHandler = handler
+}
+
+async function refreshOnce(): Promise<boolean> {
+  if (!refreshHandler) return false
+  refreshing ??= refreshHandler().finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+function buildHeaders(options: RequestOptions): Headers {
+  const headers = new Headers(options.headers)
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
+  if (options.json !== undefined) headers.set('Content-Type', 'application/json')
+  const token = session.token()
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
+  return headers
+}
+
+/** fetch with auth, one transparent token refresh on 401, and network errors as ApiError. */
+export async function apiFetch(path: string, options: RequestOptions = {}): Promise<Response> {
+  const { json, retryAuth = true, ...rest } = options
+  const init: RequestInit & { acceptStatuses?: number[] } = { ...rest }
+  delete init.acceptStatuses
+  const send = () =>
+    fetch(API_BASE + path, {
+      ...init,
+      body: json !== undefined ? JSON.stringify(json) : init.body,
+      headers: buildHeaders(options),
+      credentials: 'same-origin',
+    })
+  let response: Response
+  try {
+    response = await send()
+    if (response.status === 401 && retryAuth && (await refreshOnce())) response = await send()
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new ApiError(0, 'network_error', 'The MAP server could not be reached.', null)
+  }
+  return response
+}
+
+export async function errorFrom(response: Response): Promise<ApiError> {
+  const requestId = response.headers.get('X-Request-ID')
+  const body: unknown = await response.json().catch(() => null)
+  const problem = problemSchema.safeParse(body)
+  if (problem.success) {
+    return new ApiError(
+      problem.data.status,
+      problem.data.code,
+      problem.data.detail ?? problem.data.title,
+      problem.data.request_id ?? requestId,
+    )
+  }
+  return new ApiError(
+    response.status,
+    'http_error',
+    `Request failed (${response.status}).`,
+    requestId,
+  )
 }
 
 /**
- * The only place that talks to the network. Responses are validated against a Zod schema so the
- * UI never renders data whose shape it has not checked.
+ * The only place that reads API JSON. Responses are validated against a Zod schema so the UI
+ * never renders data whose shape it has not checked. 204 responses parse as ``null``.
  */
 export async function apiRequest<T>(
   path: string,
   schema: z.ZodType<T>,
-  init: RequestInit & { acceptStatuses?: number[] } = {},
+  options: RequestOptions = {},
 ): Promise<T> {
-  const { acceptStatuses = [], ...requestInit } = init
-  let response: Response
-  try {
-    response = await fetch(API_BASE + path, {
-      ...requestInit,
-      headers: withDefaultHeaders(requestInit.headers),
-      credentials: 'same-origin',
-    })
-  } catch {
-    throw new ApiError(0, 'network_error', 'The MAP server could not be reached.', null)
-  }
+  const { acceptStatuses = [] } = options
+  const response = await apiFetch(path, options)
+  if (!response.ok && !acceptStatuses.includes(response.status)) throw await errorFrom(response)
   const requestId = response.headers.get('X-Request-ID')
-  const body: unknown = await response.json().catch(() => null)
-
-  if (!response.ok && !acceptStatuses.includes(response.status)) {
-    const problem = problemSchema.safeParse(body)
-    if (problem.success) {
-      throw new ApiError(
-        problem.data.status,
-        problem.data.code,
-        problem.data.detail ?? problem.data.title,
-        problem.data.request_id ?? requestId,
-      )
-    }
-    throw new ApiError(
-      response.status,
-      'http_error',
-      `Request failed (${response.status}).`,
-      requestId,
-    )
-  }
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null)
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
     throw new ApiError(
