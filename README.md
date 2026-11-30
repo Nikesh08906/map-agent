@@ -52,7 +52,7 @@ Module boundaries are enforced in CI by `import-linter` (see `backend/pyproject.
 
 ## Prerequisites
 
-- Docker with Compose v2, **or** for running without containers: Python 3.12, [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22.22+, pnpm 10, PostgreSQL 16.
+- Docker with Compose v2, **or** for running without containers: Python 3.12, [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22.22.2+, pnpm 10, PostgreSQL 16.
 
 ## Quick start (Docker)
 

@@ -2,7 +2,7 @@
 # Production image for the web app: a static build served by nginx, which also proxies /api
 # to the API so the app and API share one origin (the refresh cookie stays SameSite=Strict).
 
-FROM node:22.22.0-bookworm-slim AS build
+FROM node:22.23.5-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml .npmrc ./
