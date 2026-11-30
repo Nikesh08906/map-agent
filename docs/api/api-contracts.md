@@ -67,22 +67,31 @@ Implemented in Phase 7 (others in the table are planned and marked):
 | GET | `/workflows/{id}/events` | JSON page: `?after=<event id>&limit=≤500` → `{items:[{id,type,payload,created_at}], last_id, finished}` |
 | GET | `/workflows/{id}/events/stream` | **SSE** stream (see §3); `?after=` or `Last-Event-ID` resumes |
 | POST | `/tasks/{id}/cancel` | `202 {task}`; sets `cancel_requested`; workers stop running steps within ~1 s; `409` if the run already ended |
-| POST | `/workflows/{id}/start` | *Phase 8*: same as approving the PLAN approval request |
 | GET | `/workflows/{id}/nodes/{node_id}` | *Phase 8*: node + executions[] + output summary |
 | GET | `/workflows/{id}/logs` | *Phase 8*: `?level=&node_id=&cursor=` |
 | GET | `/tasks/{id}/workflows` | *Phase 8*: all versions for a task |
 
-`Workflow`: `{id, task_id, version_no, status, domain, rationale, criteria[], nodes:[{id, key, role, objective, status, depends_on[], is_system, attempts, max_attempts, condition, updated_at}], cancel_requested, failure_reason, usage_tokens, started_at, finished_at, created_at}`
+`Workflow`: `{id, task_id, version_no, status, domain, rationale, criteria[], nodes:[{id, key, role, objective, status, depends_on[], is_system, attempts, max_attempts, condition, superseded, repair_round, updated_at}], repair_rounds, cancel_requested, failure_reason, usage_tokens, started_at, finished_at, created_at}`
 
 ### Agents `/agents`
 `GET /agents` (catalogue: role, description, input/output schema, tools, availability e.g. Research "unavailable: no search provider configured") · `GET /agents/{role}`
 
-### Approvals `/approvals`
+### Approvals `/approvals` (Phase 8)
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/approvals` | `?status=PENDING|…&task_id=&cursor=` |
-| GET | `/approvals/{id}` | action summary, exact parameters (redacted view), risk, expiry, related task/node |
-| POST | `/approvals/{id}/decision` | `{decision: "APPROVE"|"REJECT", comment?}` → `200`; `409` if not PENDING or expired |
+| GET | `/approvals` | `?status=PENDING|APPROVED|REJECTED|EXPIRED|CANCELLED&task_id=&cursor=&limit=` → `Page[Approval]`, newest first |
+| GET | `/approvals/{id}` | `Approval` |
+| POST | `/approvals/{id}/decision` | `{decision: "APPROVE"|"REJECT", comment? (≤2000)}` → `200 Approval`; `409` if already decided, expired, or the run ended; `404` for anyone but the owner |
+
+`Approval`: `{id, task_id, workflow_id, node_id|null, kind: PLAN|TOOL_ACTION, tool_name, action_summary, params (the exact input, as shown to the person), params_hash, risk_level, risk_description, status, expires_at, created_at, decision: {decision, comment, decided_at}|null}`
+
+A decision is recorded at once (immutable `approval_decisions` row, `approval.decided` event,
+audit entry). A workflow worker then applies it, usually within a second: an approved plan
+starts; a rejected or expired plan cancels the run (the comment becomes the reason); a tool
+decision sends the waiting step back to run, where an approved tool runs for exactly that
+input and a rejected one is refused (the agent continues without it or the step fails). The
+plan-approval shortcut `POST /workflows/{id}/start` was dropped: approving the PLAN request
+does the same.
 
 ### Results & exports
 | Method | Path | Notes |
@@ -113,7 +122,8 @@ Implemented in Phase 7 (others in the table are planned and marked):
   after 15 minutes; reconnecting loses nothing.
 - Event types emitted now: `task.status`, `workflow.status`, `node.status` (with `attempt`,
   `retry_in_s`, `error`, `reason` where relevant), `plan.ready`, `approval.requested`,
-  `approval.closed`, `cancel.requested`, `verification`, `result.ready`.
+  `approval.decided`, `approval.expired`, `approval.closed`, `cancel.requested`, `verification`
+  (with `round`), `repair.started`, `result.ready`.
 - The UI treats events as a cache-invalidation signal and refetches through TanStack Query, so
   a missed event can never leave stale state on screen for long.
 

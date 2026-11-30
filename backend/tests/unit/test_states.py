@@ -78,3 +78,26 @@ def test_node_retry_and_approval_paths() -> None:
         assert_transition(NODE_TRANSITIONS, NodeStatus.WAITING, NodeStatus.COMPLETED, entity="node")
     with pytest.raises(InvalidStateTransitionError):
         assert_transition(NODE_TRANSITIONS, NodeStatus.PENDING, NodeStatus.RUNNING, entity="node")
+
+
+def test_a_task_cannot_complete_without_verification() -> None:
+    import uuid
+
+    from app.models import Task, Workflow
+    from app.orchestration.state import UnverifiedCompletionError, set_task
+
+    class _Session:
+        def __init__(self) -> None:
+            self.added: list[object] = []
+
+        def add(self, row: object) -> None:
+            self.added.append(row)
+
+    task = Task(id=uuid.uuid4(), status=TaskStatus.RUNNING, version=1)
+    wf = Workflow(id=uuid.uuid4(), owner_id=uuid.uuid4())
+    session = _Session()
+    with pytest.raises(UnverifiedCompletionError):
+        set_task(session, wf, task, TaskStatus.COMPLETED)  # type: ignore[arg-type]
+    assert task.status is TaskStatus.RUNNING and session.added == []
+    set_task(session, wf, task, TaskStatus.COMPLETED, verified=True)  # type: ignore[arg-type]
+    assert task.status is TaskStatus.COMPLETED and len(session.added) == 1

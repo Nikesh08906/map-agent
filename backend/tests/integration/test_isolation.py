@@ -8,12 +8,18 @@ their existence is not revealed.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 import pytest
 
+from app.core.clock import utcnow
+from app.core.states import ApprovalKind, ApprovalStatus, RiskLevel
+from app.db.session import Database
 from app.main import create_app
+from app.models import ApprovalRequest
 from tests.conftest import Account, SignUp, upload
 
 
@@ -65,6 +71,34 @@ async def _task_cancel_url(owner: Account) -> str:
     return f"{await _task_url(owner)}/cancel"
 
 
+async def _approval_url(owner: Account) -> str:
+    r = await owner.client.post(
+        "/api/v1/tasks", headers=owner.auth, json={"goal": "Summarise my private quarterly numbers"}
+    )
+    task = r.json()
+    db: Database = owner.app.state.db
+    async with db.system_session() as s, s.begin():
+        approval = ApprovalRequest(
+            owner_id=uuid.UUID(owner.user_id),
+            task_id=uuid.UUID(task["id"]),
+            workflow_id=uuid.UUID(task["current_workflow"]["id"]),
+            kind=ApprovalKind.PLAN,
+            action_summary="Run a plan of 3 steps.",
+            params_redacted={"steps": ["a", "verify", "report"]},
+            params_hash="0" * 64,
+            risk_level=RiskLevel.LOW,
+            risk_description="Starts the agents in this plan.",
+            status=ApprovalStatus.PENDING,
+            expires_at=utcnow() + timedelta(days=1),
+        )
+        s.add(approval)
+    return f"/api/v1/approvals/{approval.id}"
+
+
+async def _approval_decision_url(owner: Account) -> str:
+    return f"{await _approval_url(owner)}/decision"
+
+
 CASES: list[Case] = [
     Case("DELETE", "/api/v1/auth/sessions/{session_id}", _session_url),
     Case("GET", "/api/v1/files/{file_id}", _file_url),
@@ -76,6 +110,13 @@ CASES: list[Case] = [
     Case("GET", "/api/v1/workflows/{workflow_id}", _workflow_url),
     Case("GET", "/api/v1/workflows/{workflow_id}/events", _workflow_events_url),
     Case("GET", "/api/v1/workflows/{workflow_id}/events/stream", _workflow_stream_url),
+    Case("GET", "/api/v1/approvals/{approval_id}", _approval_url),
+    Case(
+        "POST",
+        "/api/v1/approvals/{approval_id}/decision",
+        _approval_decision_url,
+        json={"decision": "APPROVE"},
+    ),
 ]
 
 # Routes with path parameters that are not user-owned resources.
@@ -117,6 +158,9 @@ async def test_other_users_resources_are_invisible(case: Case, sign_up: SignUp) 
         wf_id = task.json()["current_workflow"]["id"]
         wf = await owner.client.get(f"/api/v1/workflows/{wf_id}", headers=owner.auth)
         assert wf.json()["cancel_requested"] is False
+    if url.endswith("/decision"):  # still undecided
+        approval = await owner.client.get(url.removesuffix("/decision"), headers=owner.auth)
+        assert approval.json()["status"] == "PENDING"
     still_there = await owner.client.get("/api/v1/auth/sessions", headers=owner.auth)
     assert len(still_there.json()) >= 1
 

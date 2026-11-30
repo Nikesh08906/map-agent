@@ -1,4 +1,4 @@
-# Orchestration (Phase 7)
+# Orchestration (Phases 7 and 8)
 
 How a task becomes a plan, how the plan runs, and how the engine stays correct when workers
 crash or run side by side. Code: `backend/app/orchestration/`, `app/agents/manager/`,
@@ -9,7 +9,8 @@ crash or run side by side. Code: `backend/app/orchestration/`, `app/agents/manag
 ```
 POST /tasks ──► workflow PLANNING ──(Manager + validator)──► PLANNED
                                                     │ require_plan_approval
-                                                    ├──► PLAN approval, task WAITING_FOR_APPROVAL (decided in Phase 8)
+                                                    ├──► PLAN approval, task WAITING_FOR_APPROVAL ──approve──► RUNNING
+                                                    │                                         reject/expire ──► CANCELLED
                                                     ▼
                                                 RUNNING ──► VERIFYING ──► REPORTING ──► COMPLETED
                                                     │ any step fails (after retries), budget, verification FAIL
@@ -54,11 +55,52 @@ POST /tasks ──► workflow PLANNING ──(Manager + validator)──► PLA
   - ok: output stored as `AgentOutput`; VERIFICATION also stores a `VerificationReport`;
   - retryable error: back to `READY` with exponential backoff, at most `max_attempts` (3);
   - approval needed: a `TOOL_ACTION` approval is created for the exact tool input (hash), the
-    node goes to `WAITING` and the task to `WAITING_FOR_APPROVAL` (decisions: Phase 8);
+    node goes to `WAITING` and the task to `WAITING_FOR_APPROVAL` (see Approvals below);
   - failure: the node fails, pending nodes are cancelled, the workflow and task fail.
 - **Delivery**: after REPORT, a `Result` is written with `delivered = (verification == PASS)`,
-  plus the Markdown report and chart SVGs as artifacts. A FAIL keeps the report for
-  inspection but does not deliver it, and the workflow fails (the repair loop is Phase 8).
+  plus the Markdown report and chart SVGs (with their size and SHA-256) as artifacts. Only a
+  PASS completes the task: `set_task` refuses COMPLETED unless the caller passes
+  `verified=True`, and the database refuses a delivered result without PASS. A FAIL first
+  tries a repair round (below); when none is left, the report is kept for inspection but not
+  delivered, and the workflow fails.
+
+## Approvals (Phase 8)
+
+- The API only records decisions: `POST /approvals/{id}/decision` writes an immutable
+  `approval_decisions` row, sets the request's status, emits `approval.decided` and audits it,
+  locking the workflow before the request (the engine's lock order).
+- The engine applies them in `apply_decisions` on every tick, each exactly once
+  (`approval_requests.applied_at`). Expired pending requests become `EXPIRED` first.
+  - PLAN approved: the workflow starts. PLAN rejected or expired: pending nodes are cancelled
+    and the workflow and task become CANCELLED, with the comment in the reason.
+  - TOOL_ACTION decided: the waiting step goes back to READY (waiting never counts against
+    its retries). It runs again from its checkpoints; at the tool call, the gate finds the
+    decision for that exact input hash: approved runs the tool once; rejected or expired
+    raises a non-retryable `approval_rejected` tool error (logged as `denied`), so the agent
+    carries on without the tool or the step fails with "The user declined …". A declined
+    call is never asked again.
+  - The task returns to RUNNING when no step is waiting any more.
+- AI output can never create a decision: decisions come only from the owner's API call.
+
+## Repair after a failed verification (Phase 8)
+
+When Verification returns FAIL with a `retry_recommendation` (roles to redo, instructions)
+and the workflow has repair rounds left (`max_repair_rounds`, 2):
+
+1. `repair.plan_repair` picks the live worker steps with those roles and everything
+   downstream of them (always including verify and report).
+2. The engine adds copies of those nodes, keyed `<key>_r<round>`, wired to the copies or to
+   the original nodes that are still valid. Finished nodes are never reopened (terminal
+   states have no exits). Originals that had not run yet (the old report) are SKIPPED as
+   superseded; finished ones stay as they are, with their outputs, for the audit trail.
+3. The redone steps get the verifier's instructions appended to their objective
+   ("The previous attempt did not pass verification. Address these points: …").
+4. The workflow returns to RUNNING, `repair.started` is emitted, and the copies run as usual.
+   Delivery uses the verification that the final report depends on.
+
+If no live step matches the recommendation, or the rounds are used up, the FAIL stands.
+This is deterministic rather than a second Manager call: the verifier already names the
+roles and the fixes, and a code path is easier to test and to bound.
 
 ## Correctness under concurrency and crashes
 
@@ -98,9 +140,16 @@ suspending a step; cancellation stopping a 30-second step within seconds; recove
 worker dies mid-step; two workers never running the same step; workflow view, JSON event
 paging, SSE replay with `Last-Event-ID`; cancel API; other users get 404 on every route.
 
+Phase 8 (`tests/integration/test_approvals.py`, `tests/unit/test_repair.py`): plan approved
+through the API then run to completion; owner-only listing and decisions; one decision per
+request; plan rejected with a comment, and plan expired; tool approved then run exactly
+once after resume; tool rejected, with an agent that fails and one that copes, and no second
+request; a FAIL repaired in one round, with the fix instructions in the redone step's prompt
+and the superseded nodes visible in the API; repairs bounded at two rounds; a task cannot
+complete without verification.
+
 ## Not done yet
 
-- Approval decisions, resume after approval, and starting a plan-approved workflow from the
-  API (Phase 8). The engine side (`start_workflow`, approval lookup by input hash) exists.
-- Repair loop after verification FAIL using its `retry_recommendation` (Phase 8).
+- Re-planning a rejected plan with the person's comment (today a rejection cancels the run;
+  re-running the task is Phase 9 with the results and history screens' API).
 - Behaviour with real models is untested: every agent test uses the scripted mock.

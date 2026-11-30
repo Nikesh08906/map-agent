@@ -43,6 +43,11 @@ class ApprovalRequest(IdMixin, TimestampMixin, Base):
             unique=True,
             postgresql_where=text("status = 'PENDING'"),
         ),
+        Index(
+            "ix_approval_requests_unapplied",
+            "created_at",
+            postgresql_where=text("applied_at IS NULL"),
+        ),
     )
 
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -64,6 +69,9 @@ class ApprovalRequest(IdMixin, TimestampMixin, Base):
         default=ApprovalStatus.PENDING,
     )
     expires_at: Mapped[datetime] = mapped_column(tstz(), nullable=False)
+    # Set by the engine once it has acted on the decision (started the plan, resumed or
+    # denied the step), so each decision is applied exactly once.
+    applied_at: Mapped[datetime | None] = mapped_column(tstz())
 
 
 class ApprovalDecision(IdMixin, CreatedAtMixin, Base):

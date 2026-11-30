@@ -8,11 +8,12 @@ checkpoints make the re-run cheap. Several workers can run side by side.
 
 Step outcomes:
 - success: output stored, hand-offs recorded, dependants promoted (or skipped by condition);
-- approval needed: an approval request is created and the step waits (the decision API and
-  resume are Phase 8);
+- approval needed: an approval request is created and the step waits; once the owner decides,
+  the step runs again (approved: the tool runs; rejected or expired: the tool is denied);
 - retryable failure: back to READY after a backoff, up to ``max_attempts``;
 - anything else: the step fails and the workflow fails with the reason.
-The Verification step gates delivery: only PASS produces a delivered result.
+The Verification step gates delivery: only PASS produces a delivered result. A FAIL with a
+retry recommendation starts a repair round (see ``repair.py``), at most ``max_repair_rounds``.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.ids import uuid7
 from app.core.states import (
+    TERMINAL_WORKFLOW_STATES,
     AgentRole,
     ApprovalKind,
     ApprovalStatus,
@@ -89,6 +91,7 @@ from app.orchestration.plan import (
     ancestors,
     validate_plan,
 )
+from app.orchestration.repair import GraphNode, plan_repair
 from app.orchestration.state import emit, set_node, set_task, set_workflow
 from app.orchestration.usage import DbUsageSink
 from app.providers.budget import Budget
@@ -96,7 +99,7 @@ from app.providers.client import LLMClient
 from app.providers.types import BudgetExceededError, ProviderError
 from app.repositories.tasks import TaskRepository
 from app.repositories.workflows import WorkflowRepository
-from app.storage.base import ObjectStore
+from app.storage.base import ObjectNotFoundError, ObjectStore
 from app.tools.base import ApprovalRequiredError, Tool, ToolError, ToolRuntime
 from app.tools.context import ToolCallEvent, ToolContext
 from app.tools.registry import build_tools
@@ -126,6 +129,7 @@ class EngineConfig:
     poll_interval_s: float = 1.0
     concurrency: int = 4
     cancel_poll_s: float = 1.0
+    max_repair_rounds: int = 2
 
 
 @dataclass
@@ -151,6 +155,7 @@ class Engine:
         Returns True if anything was done."""
         did = await self.reap()
         did = await self.process_cancellations() or did
+        did = await self.apply_decisions() or did
         did = await self.plan_one() or did
         ran = await asyncio.gather(*(self.run_one() for _ in range(self.config.concurrency)))
         return did or any(ran)
@@ -414,11 +419,21 @@ class Engine:
     # ------------------------------------------------------------------ running steps
 
     def _step(self, wf: Workflow, node: WorkflowNode) -> StepSpec:
-        spec = next((s for s in (wf.plan or {}).get("nodes", []) if s["key"] == node.key), None)
+        plan = wf.plan or {}
+        repair = plan.get("repairs", {}).get(node.key, {})
+        root = repair.get("of", node.key)
+        spec = next((s for s in plan.get("nodes", []) if s["key"] == root), None)
+        objective = node.objective
+        if repair.get("instructions"):
+            fixes = " ".join(f"({i}) {t}" for i, t in enumerate(repair["instructions"], 1))
+            objective = (
+                f"{objective}\n\nThe previous attempt did not pass verification. "
+                f"Address these points: {fixes}"
+            )[:3900]
         return StepSpec(
             key=node.key,
             role=node.agent_role,
-            objective=node.objective,
+            objective=objective,
             file_ids=[uuid.UUID(i) for i in (spec or {}).get("file_ids", [])],
             params=(spec or {}).get("params", {}),
         )
@@ -752,8 +767,14 @@ class Engine:
                 session,
                 wf,
                 "verification",
-                {"status": report.status.value, "summary": outcome.summary},
+                {
+                    "status": report.status.value,
+                    "summary": outcome.summary,
+                    "round": report.round_no,
+                },
             )
+            if report.status is VerificationStatus.FAIL:
+                await self._repair(session, wf, report)
         if node.agent_role is AgentRole.REPORT:
             await self._deliver(session, wf, task, out)
             return
@@ -761,7 +782,11 @@ class Engine:
 
     async def _deliver(self, session: Any, wf: Workflow, task: Task, out: AgentOutput) -> None:
         nodes = await WorkflowRepository(session).nodes(wf.id)
-        verify = next(n for n in nodes if n.agent_role is AgentRole.VERIFICATION)
+        report_node = next(n for n in nodes if n.id == out.node_id)
+        verify_keys = {b["from"] for b in report_node.input_bindings}
+        verify = next(
+            n for n in nodes if n.key in verify_keys and n.agent_role is AgentRole.VERIFICATION
+        )
         report_row = (
             await session.execute(
                 select(VerificationReport)
@@ -807,6 +832,11 @@ class Engine:
         for section in out.payload["document"]["sections"]:
             for chart_id in section["charts"]:
                 chart_key = f"users/{wf.owner_id}/tasks/{task.id}/work/charts/{chart_id}.svg"
+                try:
+                    svg = b"".join([c async for c in self.store.stream(chart_key)])
+                except ObjectNotFoundError:
+                    log.warning("result.chart_missing", chart_id=str(chart_id))
+                    continue
                 session.add(
                     Artifact(
                         id=uuid7(),
@@ -819,14 +849,14 @@ class Engine:
                         storage_key=chart_key,
                         filename=f"chart-{chart_id}.svg",
                         content_type="image/svg+xml",
-                        size_bytes=0,
-                        sha256="",
+                        size_bytes=len(svg),
+                        sha256=hashlib.sha256(svg).hexdigest(),
                     )
                 )
         emit(session, wf, "result.ready", {"result_id": str(result.id), "delivered": passed})
         if passed:
             set_workflow(session, wf, WorkflowStatus.COMPLETED)
-            set_task(session, wf, task, TaskStatus.COMPLETED)
+            set_task(session, wf, task, TaskStatus.COMPLETED, verified=True)
         else:
             await self._fail_workflow(
                 session,
@@ -901,12 +931,178 @@ class Engine:
                     ApprovalRequest.workflow_id == wf.id,
                     ApprovalRequest.status == ApprovalStatus.PENDING,
                 )
-                .values(status=ApprovalStatus.CANCELLED)
+                .values(status=ApprovalStatus.CANCELLED, applied_at=utcnow())
                 .returning(ApprovalRequest.id)
             )
         ).scalars()
         for approval_id in closed:
             emit(session, wf, "approval.closed", {"approval_id": str(approval_id)})
+
+    # ------------------------------------------------------------------ repair
+
+    async def _repair(self, session: Any, wf: Workflow, report: VerificationReport) -> bool:
+        """After a FAIL: add copies of the flagged steps and everything downstream, with the
+        verifier's instructions, and send the workflow back to RUNNING. False when the repair
+        budget is used up or nothing matches the recommendation (the report is then written
+        and kept, but not delivered)."""
+        if wf.repair_rounds >= self.config.max_repair_rounds:
+            return False
+        rec = report.retry_recommendation or {}
+        roles = [AgentRole(r) for r in rec.get("roles", []) if r in AgentRole.__members__]
+        repo = WorkflowRepository(session)
+        nodes = await repo.nodes(wf.id, lock=True)
+        plan = dict(wf.plan or {})
+        superseded = set(plan.get("superseded", []))
+        graph = [
+            GraphNode(n.key, n.agent_role, [b["from"] for b in n.input_bindings]) for n in nodes
+        ]
+        rp = plan_repair(
+            graph,
+            current={n.key for n in nodes} - superseded,
+            roles=roles,
+            instructions=list(rec.get("instructions", [])),
+            round_no=wf.repair_rounds + 1,
+        )
+        if rp is None:
+            return False
+        by_key = {n.key: n for n in nodes}
+        repairs = dict(plan.get("repairs", {}))
+        new_ids: dict[str, uuid.UUID] = {}
+        for old, new in rp.clones.items():
+            src = by_key[old]
+            condition = dict(src.condition) if src.condition else None
+            if condition:
+                condition["node"] = rp.clones.get(condition["node"], condition["node"])
+            node = WorkflowNode(
+                id=uuid7(),
+                workflow_id=wf.id,
+                key=new,
+                agent_role=src.agent_role,
+                objective=src.objective,
+                input_bindings=[{"from": d} for d in rp.depends_on[new]],
+                tools=list(src.tools),
+                condition=condition,
+                retry_policy=dict(src.retry_policy),
+                timeout_s=src.timeout_s,
+                is_system=src.is_system,
+                status=NodeStatus.PENDING,
+                attempts=0,
+                max_attempts=self.config.max_attempts,
+                version=1,
+            )
+            session.add(node)
+            new_ids[new] = node.id
+            repairs[new] = {
+                "of": repairs.get(old, {}).get("of", old),
+                "replaces": old,
+                "round": rp.round_no,
+                "instructions": rp.instructions if old in rp.targets else [],
+            }
+        await session.flush()  # nodes before edges
+        for new, deps in rp.depends_on.items():
+            for dep in deps:
+                session.add(
+                    WorkflowEdge(
+                        workflow_id=wf.id,
+                        from_node_id=new_ids.get(dep) or by_key[dep].id,
+                        to_node_id=new_ids[new],
+                    )
+                )
+        for old in rp.clones:
+            if by_key[old].status in (NodeStatus.PENDING, NodeStatus.READY):
+                set_node(session, wf, by_key[old], NodeStatus.SKIPPED, reason="superseded")
+        plan["repairs"] = repairs
+        plan["superseded"] = sorted(superseded | set(rp.clones))
+        wf.plan = plan
+        wf.repair_rounds = rp.round_no
+        set_workflow(session, wf, WorkflowStatus.RUNNING)
+        emit(
+            session,
+            wf,
+            "repair.started",
+            {
+                "round": rp.round_no,
+                "targets": rp.targets,
+                "steps": list(rp.clones.values()),
+                "instructions": rp.instructions,
+            },
+        )
+        return True
+
+    # ------------------------------------------------------------------ approvals
+
+    async def apply_decisions(self) -> bool:
+        """Act on approvals the owner decided (or let expire): start an approved plan, cancel
+        a rejected one, and send a waiting step back to READY so it runs again with the
+        decision in place. Each decision is applied once (``applied_at``)."""
+        now = utcnow()
+        async with self.db.system_session() as session, session.begin():
+            repo = WorkflowRepository(session)
+            due = await repo.decisions_to_apply(now)
+            for approval_id, workflow_id in due:
+                # Lock order: workflow, task, nodes, approvals.
+                wf = await repo.get(workflow_id, lock=True)
+                task = await session.get(Task, wf.task_id, with_for_update=True) if wf else None
+                if wf is None or task is None:  # pragma: no cover
+                    continue
+                nodes = await repo.nodes(wf.id, lock=True)
+                approval = await repo.lock_approval(approval_id)
+                if approval is None or approval.applied_at is not None:
+                    continue
+                if approval.status is ApprovalStatus.PENDING:
+                    if approval.expires_at >= now:
+                        continue
+                    approval.status = ApprovalStatus.EXPIRED
+                    emit(session, wf, "approval.expired", {"approval_id": str(approval.id)})
+                approval.applied_at = now
+                if wf.status in TERMINAL_WORKFLOW_STATES or wf.cancel_requested_at:
+                    continue
+                if approval.kind is ApprovalKind.PLAN:
+                    await self._apply_plan_decision(session, wf, task, approval)
+                else:
+                    await self._apply_tool_decision(session, wf, task, nodes, approval)
+            return bool(due)
+
+    async def _apply_plan_decision(
+        self, session: Any, wf: Workflow, task: Task, approval: ApprovalRequest
+    ) -> None:
+        if wf.status is not WorkflowStatus.PLANNED:
+            return
+        if approval.status is ApprovalStatus.APPROVED:
+            await self._start(session, wf, task)
+            return
+        comment = await WorkflowRepository(session).decision_comment(approval.id)
+        reason = (
+            "The plan was rejected."
+            if approval.status is ApprovalStatus.REJECTED
+            else "The plan was not approved in time."
+        ) + (f" Comment: {comment}" if comment else "")
+        for node in await WorkflowRepository(session).nodes(wf.id, lock=True):
+            if node.status in (NodeStatus.PENDING, NodeStatus.READY, NodeStatus.WAITING):
+                set_node(session, wf, node, NodeStatus.CANCELLED)
+        await self._close_approvals(session, wf)
+        set_workflow(session, wf, WorkflowStatus.CANCELLED, reason=reason)
+        set_task(session, wf, task, TaskStatus.CANCELLED)
+
+    async def _apply_tool_decision(
+        self,
+        session: Any,
+        wf: Workflow,
+        task: Task,
+        nodes: list[WorkflowNode],
+        approval: ApprovalRequest,
+    ) -> None:
+        node = next((n for n in nodes if n.id == approval.node_id), None)
+        if node is None or node.status is not NodeStatus.WAITING:
+            return
+        if await WorkflowRepository(session).pending_approvals(wf.id, node_id=node.id):
+            return  # still waiting for another decision on this step
+        node.next_run_at = utcnow()
+        set_node(session, wf, node, NodeStatus.READY, decision=approval.status.value)
+        if task.status is TaskStatus.WAITING_FOR_APPROVAL and not any(
+            n.status is NodeStatus.WAITING for n in nodes
+        ):
+            set_task(session, wf, task, TaskStatus.RUNNING)
 
     # ------------------------------------------------------------------ recovery, cancel
 
@@ -996,13 +1192,17 @@ class _Approvals:
         self.db, self.node_id = db, node_id
 
     async def is_approved(self, tool: str, params_hash: str) -> bool:
+        """True if the owner approved this exact call. Raises a non-retryable ToolError if they
+        rejected it or let it expire, so the agent goes on without the tool (or fails) instead
+        of asking again."""
         async with self.db.system_session() as session:
             approval = await WorkflowRepository(session).approval_for(self.node_id, params_hash)
-            return (
-                approval is not None
-                and approval.status is ApprovalStatus.APPROVED
-                and approval.tool_name == tool
-            )
+        if approval is None or approval.tool_name != tool:
+            return False
+        if approval.status in (ApprovalStatus.REJECTED, ApprovalStatus.EXPIRED):
+            word = "declined" if approval.status is ApprovalStatus.REJECTED else "did not approve"
+            raise ToolError("approval_rejected", f"The user {word} {tool} for this input.")
+        return approval.status is ApprovalStatus.APPROVED
 
 
 class _ToolRecorder:

@@ -4,14 +4,14 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 7 of 12 (orchestration).** Database, authentication, file upload and safe
-> processing, tasks, row-level security, the AI provider layer, the tool framework, the
-> isolated code sandbox, SSRF-guarded web access, all nine agents, and the workflow engine are
-> in place: a task is planned by the Manager Agent, the plan is validated, steps run in
-> dependency order (in parallel where possible) on any number of workflow workers, results
-> are verified before a report is delivered, and progress streams over SSE. Deciding approvals
-> (plan and sensitive tools) and the repair loop after a failed verification arrive in
-> Phase 8; until then, tasks with plan approval on wait. The frontend is still a shell. See
+> **Status: Phase 8 of 12 (approvals and repair).** Database, authentication, file upload and
+> safe processing, tasks, row-level security, the AI provider layer, the tool framework, the
+> isolated code sandbox, SSRF-guarded web access, all nine agents, and the workflow engine
+> are in place. A task is planned by the Manager Agent, the plan is validated, the person
+> approves the plan and any sensitive tool call, steps run in dependency order (in parallel
+> where possible) on any number of workers, a failed verification triggers up to two
+> targeted repair rounds, a report is delivered only when verification passes, and progress
+> streams over SSE. The frontend is still a shell. See
 > [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout

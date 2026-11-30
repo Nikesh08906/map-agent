@@ -94,11 +94,17 @@ class ToolContext:
             raise error from exc
         summary = tool.summarize(inp)
         digest = params_hash(name, inp)
-        if tool.requires_approval and not (
-            self._approvals is not None and await self._approvals.is_approved(name, digest)
-        ):
-            await self._emit(name, "approval_required", started, summary, digest=digest)
-            raise ApprovalRequiredError(name, digest, summary)
+        if tool.requires_approval:
+            try:
+                approved = self._approvals is not None and await self._approvals.is_approved(
+                    name, digest
+                )
+            except ToolError as denied:  # the owner said no to this exact call
+                await self._emit(name, "denied", started, summary, digest=digest, error=denied)
+                raise
+            if not approved:
+                await self._emit(name, "approval_required", started, summary, digest=digest)
+                raise ApprovalRequiredError(name, digest, summary)
         try:
             async with asyncio.timeout(tool.timeout_s):
                 result = await tool.run(inp, self.runtime)

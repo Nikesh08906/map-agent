@@ -20,6 +20,9 @@ class NodeOut(BaseModel):
     attempts: int
     max_attempts: int
     condition: dict[str, Any] | None
+    # Replaced by a repair round; its output is kept for the record.
+    superseded: bool
+    repair_round: int
     updated_at: datetime
 
 
@@ -32,6 +35,7 @@ class WorkflowOut(BaseModel):
     rationale: str | None
     criteria: list[str]
     nodes: list[NodeOut]
+    repair_rounds: int
     cancel_requested: bool
     failure_reason: str | None
     usage_tokens: int
