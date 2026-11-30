@@ -61,3 +61,15 @@ def test_production_s3_requires_credentials() -> None:
     )
     with pytest.raises(ValueError, match="S3"):
         settings.validate_for_production()
+
+
+def test_invalid_llm_routes_fail_at_startup() -> None:
+    from app.main import create_app
+
+    bad = Settings(
+        environment=Environment.TEST,
+        llm_routes={"default": ["NOPE:model"]},
+        _env_file=None,  # type: ignore[call-arg]
+    )
+    with pytest.raises(ValueError, match="unknown provider"):
+        create_app(bad)
