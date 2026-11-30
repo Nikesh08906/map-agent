@@ -142,6 +142,22 @@ class Workspace:
             await self._get_json(f"{self._prefix}/computations/{computation_id}.json")
         )
 
+    # --- charts (Phase 7 publishes the ones in the final result as artifacts) ---
+
+    def chart_key(self, chart_id: uuid.UUID) -> str:
+        return f"{self._prefix}/charts/{chart_id}.svg"
+
+    async def save_chart(self, chart_id: uuid.UUID, svg: str, meta: BaseModel) -> None:
+        await self.rt.store.put_bytes(self.chart_key(chart_id), svg.encode(), "image/svg+xml")
+        await self._put_json(f"{self._prefix}/charts/{chart_id}.json", meta)
+
+    async def chart_svg(self, chart_id: uuid.UUID) -> str:
+        try:
+            chunks = [c async for c in self.rt.store.stream(self.chart_key(chart_id))]
+        except ObjectNotFoundError:
+            raise ToolError("not_found", "Referenced item not found in this task.") from None
+        return b"".join(chunks).decode()
+
 
 TABULAR = frozenset({FileType.CSV, FileType.XLSX, FileType.JSON})
 
