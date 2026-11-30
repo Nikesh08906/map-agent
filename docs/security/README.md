@@ -82,6 +82,21 @@ This file records what is **implemented and tested**. The target design is in
   against the source. No 6a tool can write outside the task workspace or reach the network.
 - Tool errors never include the underlying exception message (it can echo user data).
 
+## Code execution (Phase 6b)
+
+- User or model code never runs in the API or worker. It runs only in the sandbox-runner's
+  throw-away containers (no network, read-only root, nobody user, no capabilities, memory/CPU/
+  process/time limits, no host mounts, no secrets). Details and tests:
+  [docs/architecture/06-tools-and-agents.md](../architecture/06-tools-and-agents.md#6b-sandbox-runner-code-tools-coding-agent).
+- Running tests or scripts needs the user's approval of the exact files (hash of the input).
+- **The sandbox-runner holds the Docker socket, which is root-equivalent on its host.** Never
+  publish its port; keep it on a private network with the worker only; give it its own VM in
+  production; prefer gVisor (`SANDBOX_RUNTIME=runsc`). The runner refuses to start without a
+  32+ character token.
+- Known limits: Docker's default seccomp profile is used (no custom profile yet); cgroup
+  limits depend on the host's cgroup setup; containers share the host kernel unless gVisor is
+  used.
+
 ## Audit log
 
 Recorded in `audit_logs`: `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,

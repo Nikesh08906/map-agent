@@ -144,3 +144,24 @@ class Workspace:
 
 
 TABULAR = frozenset({FileType.CSV, FileType.XLSX, FileType.JSON})
+
+
+class WorkspaceCheckpoints:
+    """Node checkpoints in task storage (``work/nodes/<node>/<key>.json``)."""
+
+    def __init__(self, rt: ToolRuntime) -> None:
+        if rt.node_id is None:
+            raise ValueError("checkpoints need a node id")
+        self._ws = Workspace(rt)
+        self._prefix = f"{self._ws._prefix}/nodes/{rt.node_id}"
+
+    async def get(self, key: str) -> dict[str, Any] | None:
+        try:
+            return await self._ws._get_json(f"{self._prefix}/{key}.json")
+        except ToolError:
+            return None
+
+    async def put(self, key: str, value: dict[str, Any]) -> None:
+        await self._ws.rt.store.put_bytes(
+            f"{self._prefix}/{key}.json", json.dumps(value).encode(), "application/json"
+        )
