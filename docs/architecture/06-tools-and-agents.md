@@ -221,3 +221,54 @@ uncertain. An inference is at most `supported`.
 None of this was run against a real search API or real websites in this phase: there is no
 search key yet, and this environment's outbound traffic goes through a proxy, which the
 fetcher deliberately does not use.
+
+## 6d: verification and report
+
+### Verification Agent (`agents/verification/`)
+
+Input: the goal, optional acceptance criteria (the goal itself is used if none), and the
+claims to check, each tagged with the step that produced it. Two layers:
+
+1. **Deterministic checks, per claim** (checkpointed):
+   - `has_evidence` (blocker): a claim without evidence fails.
+   - `recompute` (blocker): every cited computation is re-run in the isolated data runner
+     and must give the recorded digest; the stored result must also still match its recorded
+     digest, so editing a stored result is caught.
+   - `numbers_match` (blocker): every number in a computation-backed claim must appear in
+     that computation's confirmed result, its typed spec, or its table's row/column counts.
+     Numbers compare canonically (`1,590` = `1590.0`) and a claim may round a value to its
+     own precision (`33.3` from `33.333`). The free-text description is not used.
+   - `has_quote` (warning): file and URL evidence should carry the quoted passage.
+   - `confidence` (warning): claims their producer marked uncertain.
+2. **Model judgement, per criterion**: `met`, `partial` or `not_met`, citing claims. A `met`
+   or `partial` verdict that cites nothing is downgraded to `not_met`; a missing verdict is
+   `not_met`.
+
+**PASS** needs no blocker and every criterion met. Otherwise **FAIL**, with a
+`retry_recommendation`: the roles to re-run (from the judge's suggestion and from the steps
+whose claims failed blockers) and concrete instructions. Phase 7 uses it for the bounded
+retry loop. Web quotes are not re-fetched here (that would need another approval); they were
+checked against the page at fetch time.
+
+### Report Agent (`agents/report/`)
+
+The model drafts title, executive summary, sections (with chart placement), recommendations
+and limitations, citing claims by number. Code keeps a paragraph only if it cites known
+claims and every number in it appears in those claims; others are dropped with a warning.
+Unverified results get a "Not verified" banner and a first limitation. The output is a
+structured `ReportDocument` (plain text, for PDF and DOCX in Phase 9) and Markdown with
+footnote citations and a sources list built from the claims' evidence. All model text is
+escaped when rendered to Markdown, so it can't produce HTML, links, images, headings or
+tables; charts are referenced as `chart:<id>` for the renderer to resolve.
+
+### Tests
+
+`tests/integration/test_verification_report.py`:
+- Real Data Agent output passes every deterministic check.
+- A claim with a changed number, a claim without evidence, and a computation whose stored
+  result was edited each produce exactly the expected blocker. An uncited `met` verdict is
+  downgraded, and the retry recommendation names the right roles.
+- The report drops uncited and invented-number paragraphs, escapes injected Markdown and
+  HTML, and builds the footnotes.
+
+`numbers_in` and `number_supported` are also unit-tested in `test_viz_analysis.py`.

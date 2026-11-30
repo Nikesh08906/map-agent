@@ -9,7 +9,6 @@ marked ``uncertain`` with a warning (unsupported number). An inference is at mos
 from __future__ import annotations
 
 import json
-import re
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,10 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.analysis import prompts
 from app.agents.base import Agent, AgentContext
 from app.agents.contracts import AgentOutputBase, Claim, Evidence
+from app.agents.quotes import unsupported_numbers
 from app.core.states import AgentRole
 from app.providers.types import Message
-
-_NUMBER = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?%?")
 
 
 class EvidenceItem(BaseModel):
@@ -64,10 +62,6 @@ class AnalysisAgentOutput(AgentOutputBase):
     open_questions: list[str]
 
 
-def numbers_in(text: str) -> set[str]:
-    return {m.replace(",", "").rstrip("%").lstrip("+") for m in _NUMBER.findall(text)}
-
-
 class AnalysisAgent(Agent[AnalysisAgentInput, AnalysisAgentOutput]):
     role: ClassVar[AgentRole] = AgentRole.ANALYSIS
     name: ClassVar[str] = "Analysis Agent"
@@ -90,8 +84,7 @@ class AnalysisAgent(Agent[AnalysisAgentInput, AnalysisAgentOutput]):
                 warnings.append(f"Dropped an uncited statement: {statement.text[:120]!r}")
                 return None
             items = [inp.evidence[n - 1] for n in cited]
-            known = set().union(*(numbers_in(i.text) for i in items))
-            unsupported = sorted(numbers_in(statement.text) - known)
+            unsupported = unsupported_numbers(statement.text, [i.text for i in items])
             if unsupported:
                 warnings.append(
                     f"Numbers not in the cited evidence ({', '.join(unsupported)}): "
