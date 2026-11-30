@@ -23,6 +23,8 @@ async def _as_unprivileged_role(conn: AsyncConnection) -> None:
     ).first()
     if not exists:
         await conn.execute(text(f"CREATE ROLE {PROBE_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS"))
+    # The test fixture recreates the public schema, which drops the default USAGE grant.
+    await conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {PROBE_ROLE}"))
     await conn.execute(text(f"GRANT SELECT, INSERT ON tasks TO {PROBE_ROLE}"))
     await conn.execute(text(f"SET LOCAL ROLE {PROBE_ROLE}"))
 
