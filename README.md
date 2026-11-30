@@ -4,7 +4,7 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 10 of 12 (web app).** The backend is functionally complete: database,
+> **Status: Phase 11 of 12 (end-to-end tests).** The backend is functionally complete: database,
 > authentication, file upload and safe processing, tasks, row-level security, the AI provider
 > layer, the tool framework, the isolated code sandbox, SSRF-guarded web access, all nine
 > agents and the workflow engine. A task is planned by the Manager Agent, the person approves
@@ -13,8 +13,8 @@ progress, approve sensitive actions, and download verified deliverables.
 > verified report is delivered: as Markdown, PDF and Word, with CSV/JSON data exports and
 > authorised downloads. The web app covers sign-in, creating tasks with files, live progress
 > over SSE, approvals, results with downloads, the agent catalogue, the file library and
-> account settings ([frontend notes](docs/architecture/08-frontend.md)). Browser end-to-end
-> tests (Phase 11) and deployment (Phase 12) remain. See
+> account settings ([frontend notes](docs/architecture/08-frontend.md)). Playwright tests drive
+> the whole flow in a real browser against the real backend; deployment (Phase 12) remains. See
 > [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout

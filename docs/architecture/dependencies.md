@@ -77,6 +77,7 @@ Pinned on 2026-11-30 (Phase 2).
 | tailwindcss, @tailwindcss/vite | 4.3.5 | Styling with monochrome design tokens |
 | typescript | 6.0.3 | TypeScript 7 exists but typescript-eslint 8.72 supports `<6.1` |
 | eslint | 10.15.0, @eslint/js 10.0.1, typescript-eslint 8.72.2, eslint-plugin-react-hooks 7.1.1, eslint-plugin-react-refresh 0.5.8, globals 17.14.0 | Linting |
+| @playwright/test | 1.63.0 | Browser end-to-end tests (Phase 11); matches the Chromium build Playwright 1.63 installs |
 | prettier | 3.10.1 | Formatting |
 | vitest | 5.1.0, jsdom 31.0.1 | Unit and component tests |
 | @testing-library/react 16.3.3, jest-dom 7.0.1, user-event 14.6.10 | | Component testing |

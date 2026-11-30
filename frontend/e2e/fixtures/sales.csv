@@ -1,0 +1,9 @@
+date,region,product,units,revenue
+2026-01-05,North,Widget,10,1000
+2026-01-12,North,Gadget,15,1500
+2026-01-19,South,Widget,7,700
+2026-02-02,South,Gizmo,3,300
+2026-02-02,South,Gizmo,3,300
+2026-02-09,North,Gizmo,,250
+2026-02-16,East,Widget,50,5000
+2026-02-23, West ,Gadget,1,90

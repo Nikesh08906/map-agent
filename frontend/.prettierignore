@@ -2,3 +2,5 @@ dist
 node_modules
 pnpm-lock.yaml
 src/types/api.gen.ts
+playwright-report
+test-results
