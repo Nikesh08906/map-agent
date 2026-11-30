@@ -81,6 +81,7 @@ from app.models import (
     WorkflowNode,
 )
 from app.observability.logging import get_logger
+from app.orchestration.exports import ExportRunner, enqueue
 from app.orchestration.inputs import NoInputError, StepSpec, Upstream, build_input, has
 from app.orchestration.plan import (
     ROLE_PARAMS,
@@ -147,6 +148,18 @@ class Engine:
         default_factory=lambda: {cls.role: cls() for cls in IMPLEMENTED}
     )
     tools: Mapping[str, Tool[Any, Any]] = field(default_factory=build_tools)
+    # Renders delivered results to PDF/DOCX/CSV/JSON alongside the steps.
+    exports: ExportRunner | None = None
+
+    def __post_init__(self) -> None:
+        if self.exports is None:
+            self.exports = ExportRunner(
+                self.db,
+                self.store,
+                self.settings,
+                scratch_root=self.scratch_root,
+                worker_id=self.worker_id,
+            )
 
     # ------------------------------------------------------------------ loop
 
@@ -157,7 +170,11 @@ class Engine:
         did = await self.process_cancellations() or did
         did = await self.apply_decisions() or did
         did = await self.plan_one() or did
-        ran = await asyncio.gather(*(self.run_one() for _ in range(self.config.concurrency)))
+        assert self.exports is not None  # noqa: S101 - set in __post_init__
+        did = await self.exports.sweep() or did
+        ran = await asyncio.gather(
+            *(self.run_one() for _ in range(self.config.concurrency)), self.exports.run_one()
+        )
         return did or any(ran)
 
     async def run_forever(self, stop: asyncio.Event) -> None:
@@ -550,7 +567,9 @@ class Engine:
     ) -> Outcome:
         started = time.monotonic()
         try:
-            built = build_input(step, upstream, goal=task.goal, criteria=criteria)
+            built = build_input(
+                step, upstream, goal=task.goal, criteria=criteria, domain=task.domain
+            )
         except NoInputError as exc:
             return Outcome("failed", error_kind="no_input", message=str(exc))
         except (ValidationError, KeyError, ValueError) as exc:
@@ -855,6 +874,9 @@ class Engine:
                 )
         emit(session, wf, "result.ready", {"result_id": str(result.id), "delivered": passed})
         if passed:
+            formats = list(task.settings.get("export_formats", ["pdf"]))
+            for job in enqueue(session, result, formats, on_demand=False):
+                emit(session, wf, "export.queued", {"export_id": str(job.id), "format": job.format})
             set_workflow(session, wf, WorkflowStatus.COMPLETED)
             set_task(session, wf, task, TaskStatus.COMPLETED, verified=True)
         else:

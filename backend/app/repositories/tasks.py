@@ -22,10 +22,18 @@ class TaskRepository:
         await self.session.flush()
         return task
 
-    async def get_owned(self, owner_id: uuid.UUID, task_id: uuid.UUID) -> Task | None:
+    async def workflow_versions(self, task_id: uuid.UUID) -> list[int]:
+        stmt = select(Workflow.version_no).where(Workflow.task_id == task_id)
+        return list((await self.session.execute(stmt)).scalars())
+
+    async def get_owned(
+        self, owner_id: uuid.UUID, task_id: uuid.UUID, *, lock: bool = False
+    ) -> Task | None:
         stmt = select(Task).where(
             Task.id == task_id, Task.owner_id == owner_id, Task.deleted_at.is_(None)
         )
+        if lock:
+            stmt = stmt.with_for_update()
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def list_owned(

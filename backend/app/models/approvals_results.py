@@ -25,6 +25,7 @@ from app.core.states import (
     ApprovalKind,
     ApprovalStatus,
     ArtifactKind,
+    ExportStatus,
     RiskLevel,
     VerificationStatus,
 )
@@ -159,3 +160,37 @@ class Artifact(IdMixin, CreatedAtMixin, Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(tstz())
+
+
+class Export(IdMixin, TimestampMixin, Base):
+    """A durable job that renders a result into a file format (PDF, DOCX, CSV, JSON).
+
+    Created at delivery for the task's chosen formats, or on demand. Workers claim pending
+    jobs with a lease; finished jobs list the artifacts they produced.
+    """
+
+    __tablename__ = "exports"
+    __table_args__ = (
+        CheckConstraint("format IN ('pdf', 'docx', 'csv', 'json')", name="format_known"),
+        Index("ix_exports_result_id", "result_id"),
+        Index(
+            "ix_exports_queue",
+            "created_at",
+            postgresql_where=text("status IN ('PENDING', 'RUNNING')"),
+        ),
+    )
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tasks.id"), nullable=False)
+    result_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("results.id"), nullable=False)
+    format: Mapped[str] = mapped_column(String(8), nullable=False)
+    status: Mapped[ExportStatus] = mapped_column(
+        pg_enum(ExportStatus, "export_status"), nullable=False, default=ExportStatus.PENDING
+    )
+    on_demand: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    artifact_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    error: Mapped[str | None] = mapped_column(Text)
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(tstz())
+    finished_at: Mapped[datetime | None] = mapped_column(tstz())

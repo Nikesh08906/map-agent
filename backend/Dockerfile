@@ -9,6 +9,11 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 FROM base AS runtime
+# Pango and Cairo for PDF reports (WeasyPrint) and chart PNGs (CairoSVG); fonts for text.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libcairo2 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system map && useradd --system --gid map --home /app map \
     && mkdir -p /data/storage && chown map:map /data/storage
 COPY --from=deps /app/.venv /app/.venv

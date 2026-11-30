@@ -21,7 +21,7 @@ from app.agents.report.agent import ChartInfo, ReportAgentInput
 from app.agents.research.agent import ResearchAgentInput
 from app.agents.verification.agent import ClaimToCheck, VerificationAgentInput
 from app.agents.visualization.agent import VisualizationAgentInput
-from app.core.states import AgentRole, VerificationStatus
+from app.core.states import AgentRole, Domain, VerificationStatus
 
 MAX_CLAIMS = 300
 
@@ -64,7 +64,12 @@ def _claims(u: Upstream) -> list[Claim]:
 
 
 def build_input(
-    step: StepSpec, ancestors: list[Upstream], *, goal: str, criteria: list[str]
+    step: StepSpec,
+    ancestors: list[Upstream],
+    *,
+    goal: str,
+    criteria: list[str],
+    domain: Domain | None = None,
 ) -> BuiltInput:
     p = step.params
     if step.role is AgentRole.DATA:
@@ -179,6 +184,7 @@ def build_input(
                 claims=claims_out[:MAX_CLAIMS],
                 charts=charts[:20],
                 limitations=list(dict.fromkeys(limitations))[:50],
+                domain=domain,
             ),
             bindings,
         )

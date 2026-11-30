@@ -4,10 +4,10 @@ import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 
-from app.api.deps import CurrentDep, MetaDep, SessionDep, SettingsDep
+from app.api.deps import CurrentDep, MetaDep, SessionDep, SettingsDep, StoreDep
 from app.core.states import FileStatus, FileType
 from app.models import File
 from app.repositories.files import FileRepository
@@ -16,17 +16,8 @@ from app.schemas.common import Page
 from app.schemas.files import FileError, FileOut, SupportedType, SupportedTypesOut
 from app.security.uploads import supported_types
 from app.services.files import FileService
-from app.storage.base import ObjectStore
 
 router = APIRouter(prefix="/files", tags=["files"])
-
-
-def get_store(request: Request) -> ObjectStore:
-    store: ObjectStore = request.app.state.object_store
-    return store
-
-
-StoreDep = Annotated[ObjectStore, Depends(get_store)]
 
 
 def to_out(file: File) -> FileOut:

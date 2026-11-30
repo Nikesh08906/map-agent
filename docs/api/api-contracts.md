@@ -53,7 +53,7 @@ schemas becomes the single source of truth from Phase 3; this file is the design
 | POST | `/tasks` | `{goal (10–4000 chars), instructions?, file_ids[], settings:{require_plan_approval=true, export_formats=["pdf"], budget?}}` → `201 {task}` (starts planning) |
 | GET | `/tasks` | history: `?status=&domain=&q=&created_from=&created_to=&cursor=` |
 | GET | `/tasks/{id}` | task + current workflow summary |
-| POST | `/tasks/{id}/rerun` | new workflow version from the same goal |
+| POST | `/tasks/{id}/rerun` | `{instructions?}` → `201 {task}`: new workflow version (planning starts over); only for finished, failed or cancelled tasks; earlier runs and results are kept |
 | DELETE | `/tasks/{id}` | only terminal tasks; soft delete |
 
 `Task`: `{id, title, goal, instructions, domain, status, settings, files:[FileSummary], current_workflow:{id, status, version_no}, created_at, updated_at, completed_at}`
@@ -69,7 +69,7 @@ Implemented in Phase 7 (others in the table are planned and marked):
 | POST | `/tasks/{id}/cancel` | `202 {task}`; sets `cancel_requested`; workers stop running steps within ~1 s; `409` if the run already ended |
 | GET | `/workflows/{id}/nodes/{node_id}` | *Phase 8*: node + executions[] + output summary |
 | GET | `/workflows/{id}/logs` | *Phase 8*: `?level=&node_id=&cursor=` |
-| GET | `/tasks/{id}/workflows` | *Phase 8*: all versions for a task |
+| GET | `/tasks/{id}/workflows` | every run of the task, newest first: `[{id, status, version_no}]` |
 
 `Workflow`: `{id, task_id, version_no, status, domain, rationale, criteria[], nodes:[{id, key, role, objective, status, depends_on[], is_system, attempts, max_attempts, condition, superseded, repair_round, updated_at}], repair_rounds, cancel_requested, failure_reason, usage_tokens, started_at, finished_at, created_at}`
 
@@ -93,14 +93,27 @@ input and a rejected one is refused (the agent continues without it or the step 
 plan-approval shortcut `POST /workflows/{id}/start` was dropped: approving the PLAN request
 does the same.
 
-### Results & exports
+### Results & exports (Phase 9)
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/results?cursor=` | delivered results across tasks |
-| GET | `/tasks/{id}/result` | `{summary, report (ReportDocument), verification:{status, checks, limitations}, artifacts[]}`; `404` until delivered |
-| GET | `/artifacts/{id}` | metadata |
-| GET | `/artifacts/{id}/download` | authorised stream |
-| POST | `/exports` | `{result_id, format: pdf|docx|csv|json}` → `202 {export_id}` for on-demand formats; result appears as an artifact |
+| GET | `/results` | history, newest first: `?cursor=&limit=&include_undelivered=false` → `Page[{id, task_id, task_title, title, summary, delivered, verification_status, created_at}]` |
+| GET | `/results/{id}` | `Result` |
+| GET | `/tasks/{id}/result` | the current run's `Result`, **delivered or not** (check `delivered`); `404` until the report is written |
+| GET | `/artifacts/{id}` | metadata `{id, result_id, kind, filename, content_type, size_bytes, sha256, expires_at, created_at}` |
+| GET | `/artifacts/{id}/download` | authorised stream: `Content-Disposition: attachment`, `nosniff`, `CSP: sandbox`, `ETag` = SHA-256, audited |
+| POST | `/exports` | `{result_id, format: pdf|docx|csv|json}` → `202 Export`; `409` unless the result was delivered; a second request while one is pending returns it |
+| GET | `/exports/{id}` | `Export`: `{id, result_id, format, status: PENDING|RUNNING|DONE|FAILED|EXPIRED, on_demand, artifact_ids[], error, created_at, finished_at}` |
+
+`Result`: `{id, task_id, workflow_id, summary, delivered, verification:{status, round, checks[], criteria[], limitations[]}, report (ReportDocument), artifacts[], exports[], created_at}`
+
+- The task's `settings.export_formats` are queued automatically when a result is delivered;
+  `REPORT_MD` and chart SVGs are always stored. Exports emit `export.queued`, then
+  `export.ready` or `export.failed` on the workflow's event stream.
+- CSV/JSON contain the recorded tables: the ones the report cites first, then every other
+  table the run computed. Values are exactly as computed; CSV cells that would run as
+  spreadsheet formulas are prefixed with `'`.
+- Files of **on-demand** exports expire after 30 days and are deleted by the worker's
+  retention sweep (the job becomes `EXPIRED`); delivery-time files are kept with the result.
 
 ### Health & metrics
 `GET /health/live` · `GET /health/ready` · `GET /metrics` (Prometheus; internal network or token only, not public)
@@ -123,7 +136,7 @@ does the same.
 - Event types emitted now: `task.status`, `workflow.status`, `node.status` (with `attempt`,
   `retry_in_s`, `error`, `reason` where relevant), `plan.ready`, `approval.requested`,
   `approval.decided`, `approval.expired`, `approval.closed`, `cancel.requested`, `verification`
-  (with `round`), `repair.started`, `result.ready`.
+  (with `round`), `repair.started`, `result.ready`, `export.queued`, `export.ready`, `export.failed`.
 - The UI treats events as a cache-invalidation signal and refetches through TanStack Query, so
   a missed event can never leave stale state on screen for long.
 

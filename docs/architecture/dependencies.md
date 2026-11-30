@@ -37,7 +37,9 @@ Pinned on 2026-11-30 (Phase 2).
 | python-multipart | 0.0.33 | Multipart upload parsing for FastAPI (Phase 4) |
 | boto3 | 1.44.3 | S3-compatible object storage client (Phase 4) |
 | pypdf | 7.1.0 | PDF text and metadata extraction (Phase 4) |
-| python-docx | 1.2.0 | DOCX reading now; DOCX report export in Phase 9 |
+| python-docx | 1.2.0 | DOCX reading (Phase 4) and the Word report export (Phase 9) |
+| weasyprint | 70.0 | PDF report export from our escaped HTML (Phase 9, D-9). Needs Pango/HarfBuzz system libraries (installed in the Dockerfile and CI). Runs in the isolated runner with a URL fetcher that refuses every resource |
+| cairosvg | 2.9.1 | Our chart SVGs to PNG for the Word export (Phase 9). Needs libcairo; `unsafe=False` refuses external files and XML entities |
 | openpyxl | 3.1.5 | XLSX reading (Phase 4) |
 | defusedxml | 0.7.1 | Hardened XML parsing; openpyxl uses it automatically when installed |
 | pillow | 13.0.0 | Image validation, metadata and decompression-bomb protection (Phase 4) |
@@ -82,8 +84,7 @@ Pinned on 2026-11-30 (Phase 2).
 
 ## Planned (added in the phase that needs them, with versions checked then)
 
-WeasyPrint, Jinja2 (Phase 9; `vl-convert-python` was dropped in 6c, see D-8) ·
-Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
+Jinja2 is not needed: the report HTML is built in code with every value escaped. Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
 
 ## Storage decision (Phase 4)
 

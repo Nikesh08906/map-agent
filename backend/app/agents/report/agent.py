@@ -18,8 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.base import Agent, AgentContext
 from app.agents.contracts import AgentOutputBase, Claim, Evidence
 from app.agents.quotes import unsupported_numbers
-from app.agents.report import prompts
-from app.core.states import AgentRole, VerificationStatus
+from app.agents.report import profiles, prompts
+from app.core.states import AgentRole, Domain, VerificationStatus
 from app.providers.types import Message
 
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>#|~!])")
@@ -38,6 +38,7 @@ class ReportAgentInput(BaseModel):
     claims: list[Claim] = Field(min_length=1, max_length=300)
     charts: list[ChartInfo] = Field(default_factory=list, max_length=20)
     limitations: list[str] = Field(default_factory=list, max_length=50)
+    domain: Domain | None = None
 
 
 class DraftParagraph(BaseModel):
@@ -100,7 +101,7 @@ class ReportAgent(Agent[ReportAgentInput, ReportAgentOutput]):
         "Writes the final report from checked results. Every paragraph cites its claims, and "
         "the sources section lists the evidence behind them."
     )
-    version: ClassVar[str] = "1.0.0"
+    version: ClassVar[str] = "1.1.0"
     allowed_tools: ClassVar[frozenset[str]] = frozenset()
     input_model = ReportAgentInput
     output_model = ReportAgentOutput
@@ -213,6 +214,7 @@ class ReportAgent(Agent[ReportAgentInput, ReportAgentOutput]):
                             claims,
                             charts,
                             "\n".join(f"- {x}" for x in inp.limitations) or "None given.",
+                            profiles.guidance(inp.domain),
                         ),
                     ),
                 ],

@@ -38,6 +38,7 @@ async def engine_env(
         agents: dict[AgentRole, Agent[Any, Any]] | None = None,
         config: EngineConfig | None = None,
         tools: dict[str, Tool[Any, Any]] | None = None,
+        formats: list[str] | None = None,
     ) -> Env:
         account = await sign_up(email=f"u{uuid.uuid4().hex[:8]}@example.com")
         r = await upload(account, "sales.csv", SALES_CSV)
@@ -51,7 +52,10 @@ async def engine_env(
             json={
                 "goal": "Which regions sell best?",
                 "file_ids": [file_id],
-                "settings": {"require_plan_approval": approval},
+                "settings": {
+                    "require_plan_approval": approval,
+                    "export_formats": formats or ["pdf"],
+                },
             },
         )
         assert r.status_code == 201, r.text

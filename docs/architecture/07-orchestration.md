@@ -119,6 +119,28 @@ roles and the fixes, and a code path is easier to test and to bound.
   pending and ready nodes, close pending approvals, and stop running steps through the
   watcher; once nothing is running the workflow and task become `CANCELLED`.
 
+## Exports (Phase 9)
+
+Delivery queues one `exports` row per format in the task's `export_formats`; the API can
+queue more on demand. `ExportRunner` runs in the same worker loop as the steps (one job per
+tick, concurrently with them), claiming jobs with a lease (5 min, 3 attempts):
+
+- **PDF**: the `ReportDocument` is turned into one HTML page in code (every value escaped,
+  strict black-and-white CSS, chart SVGs inline), then WeasyPrint renders it.
+- **DOCX**: python-docx, black styles; charts converted to PNG with CairoSVG.
+- **CSV / JSON**: the recorded computations, cited tables first; no re-computation.
+
+PDF and DOCX run in the isolated runner (`python -I`, empty environment, 768 MB RSS watchdog,
+90 s, scratch directory). WeasyPrint gets a URL fetcher that refuses everything, CairoSVG
+runs with `unsafe=False`, and chart files must pass a check that refuses scripts, links,
+external references and DTDs before either renderer sees them. Each file is stored next to
+the result and recorded as an artifact with its size and SHA-256. On-demand exports expire
+after 30 days; `sweep()` deletes their objects and rows and marks the job `EXPIRED`.
+
+The Report Agent also gets a short **domain profile** (audience, usual sections, emphasis)
+for the task's domain (IT, finance, e-commerce, marketing, manufacturing, logistics,
+general). Profiles shape structure only; facts still come only from checked claims.
+
 ## Live progress
 
 `GET /workflows/{id}/events/stream` (SSE) replays events after `Last-Event-ID` and then polls

@@ -4,6 +4,7 @@ from app.models.approvals_results import (
     ApprovalDecision,
     ApprovalRequest,
     Artifact,
+    Export,
     Result,
     VerificationReport,
 )
@@ -39,6 +40,7 @@ __all__ = [
     "Artifact",
     "AuditLog",
     "ExecutionLog",
+    "Export",
     "File",
     "Handoff",
     "KnowledgeChunk",
