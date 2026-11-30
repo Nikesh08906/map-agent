@@ -4,6 +4,8 @@ import asyncio
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -66,11 +68,13 @@ async def db(migrated_db: AsyncEngine) -> AsyncEngine:
 
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(tmp_path: Path) -> Settings:
     return Settings(
         environment=Environment.TEST,
         database_url=TEST_DATABASE_URL,
         log_json=True,
+        storage_backend="local",
+        storage_local_root=str(tmp_path / "storage"),
         _env_file=None,  # type: ignore[call-arg]
     )
 
@@ -105,6 +109,7 @@ class Account:
     user_id: str
     access_token: str
     client: httpx.AsyncClient
+    app: Any = None
 
     @property
     def auth(self) -> dict[str, str]:
@@ -139,9 +144,34 @@ async def sign_up(db: AsyncEngine, settings: Settings) -> AsyncIterator[SignUp]:
         r = await c.post("/api/v1/auth/login", json={"email": email, "password": password})
         assert r.status_code == 200, r.text
         body = r.json()
-        return Account(email, password, body["user"]["id"], body["access_token"], c)
+        return Account(email, password, body["user"]["id"], body["access_token"], c, app)
 
     yield _make
     for c, manager in clients:
         await c.aclose()
         await manager.__aexit__(None, None, None)
+
+
+# --- files ---------------------------------------------------------------------------------
+
+
+async def upload(account: Account, name: str, data: bytes) -> httpx.Response:
+    return await account.client.post(
+        "/api/v1/files",
+        headers=account.auth,
+        files={"file": (name, data, "application/octet-stream")},
+    )
+
+
+@pytest.fixture
+async def processor(settings: Settings, migrated_db: AsyncEngine) -> AsyncIterator[object]:
+    from app.db.session import Database
+    from app.security.scanner import NoopScanner
+    from app.storage.factory import build_object_store
+    from app.workers.file_processor import FileProcessor
+
+    db = Database(settings)
+    yield FileProcessor(
+        db, build_object_store(settings), NoopScanner(), settings, worker_id="test-worker"
+    )
+    await db.dispose()

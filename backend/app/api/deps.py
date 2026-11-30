@@ -8,12 +8,13 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import ForbiddenError, UnauthenticatedError
 from app.core.security import AccessTokenClaims, InvalidTokenError, decode_access_token
-from app.db.session import Database
+from app.db.session import Database, set_rls_user
 from app.models import User
 from app.observability.context import request_id_var
 from app.repositories.audit import RequestMeta
@@ -93,6 +94,11 @@ async def get_current(
     except InvalidTokenError as exc:
         raise UnauthenticatedError("Access token is invalid or expired.") from exc
     user = await service.authenticate(claims)
+    set_rls_user(service.session, user.id)
+    # The current transaction already began, so apply the setting to it as well.
+    await service.session.execute(
+        text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
+    )
     return CurrentUser(user=user, claims=claims)
 
 

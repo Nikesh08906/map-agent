@@ -29,13 +29,40 @@ This file records what is **implemented and tested**. The target design is in
 
 - Every resource owned by a user is looked up with the owner's id; a resource owned by someone else returns **404**, never 403, so its existence isn't revealed.
 - `tests/integration/test_isolation.py` is the cross-user harness. It **fails automatically** when a new API route with a path parameter is added without an isolation case, so coverage grows with the API.
-- Postgres Row-Level Security is **not enabled yet** (defence-in-depth, planned once task and file endpoints exist in Phase 4).
+- **Row-Level Security (Phase 4)** is enabled and forced on every table with an `owner_id`
+  (tasks, files, knowledge_chunks, workflows, workflow_events, approval_requests, results,
+  artifacts, model_usage). After authentication the API sets the transaction-local
+  `app.user_id`; trusted background workers set `app.bypass_rls`. Without either, those tables
+  return no rows. This backs up, but does not replace, the owner checks in every repository.
+  Tested in `tests/integration/test_row_security.py`.
+- **RLS deployment requirement:** PostgreSQL exempts superusers and roles with `BYPASSRLS` from
+  all policies. The API and workers must connect as an ordinary role that owns (or is granted
+  access to) the tables. On Supabase, create a dedicated role rather than using `postgres`.
+- **Fix in Phase 4:** the Phase 3 harness discovered routes in a way that missed routes in
+  nested routers, so its coverage check passed without checking anything. It now reads the
+  OpenAPI document, asserts it found routes, and covers every task, file and session route.
+
+## File uploads and processing (Phase 4)
+
+| Control | Implementation | Tests |
+|---------|----------------|-------|
+| Allow-list | Only PDF, DOCX, TXT/LOG, MD, CSV, XLSX, JSON, PNG/JPEG/GIF/WEBP, ZIP and listed source-code extensions. Legacy `.doc`/`.xls`, RAR, 7z, tar and executables are rejected. `GET /files/supported-types` publishes the list. | `tests/unit/test_uploads.py` |
+| Content detection | Type comes from the bytes (magic numbers, ZIP members such as `word/document.xml`, UTF-8 validity), and must agree with the extension. The client's `Content-Type` is ignored. | same |
+| Size limits | 50 MB per file (configurable), enforced while streaming; JSON bodies capped at 1 MB by middleware that also counts streamed bytes, not just `Content-Length`. | `test_upload_size_limit`, `test_json_body_size_limit` |
+| Quota | 2 GB per user (configurable). | `test_storage_quota` |
+| Storage keys | `users/<owner>/files/<uuid7>`; the user's file name is stored only as sanitised metadata. | `test_sanitize_filename` |
+| ZIP safety | Checked at upload and again before extraction: ≤ 500 entries, ≤ 200 MB total, ≤ 50 MB per entry (real size enforced while streaming, not the declared size), compression ratio ≤ 100, no absolute/`..`/drive paths, no symlinks, no encrypted or nested archives. Members are extracted as separate files and validated like uploads. | `test_unsafe_zips_are_rejected`, `test_zip_members_become_files` |
+| Parser isolation | Every parse runs in a fresh `python -I` subprocess with a 1 GB address-space limit, CPU-time limit, 64 file descriptors, an empty environment (no secrets) and a wall-clock timeout, so a malicious document can't exhaust the worker. Pillow's decompression-bomb guard is on; openpyxl uses defusedxml; python-docx disables XML entity resolution. | `tests/unit/test_parsing.py` (incl. memory limit and image bomb) |
+| Malware scanning | Optional ClamAV (`clamd` INSTREAM). Infected files are marked `REJECTED`, their stored bytes deleted and downloads refused. Without a scanner, files are `NOT_SCANNED`, never `CLEAN`. | `test_infected_file_is_rejected_and_not_downloadable` (scanner stubbed; ClamAV itself is not exercised in CI) |
+| Downloads | Authorised stream only; `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`; each download is audited. | `test_upload_process_and_download_pdf` |
+| Durable processing | Files are claimed from Postgres with a 5-minute lease; a crashed worker's file is reclaimed; after 3 attempts it is marked `FAILED` instead of retrying forever. | `test_crashed_processing_is_retried_then_failed` |
 
 ## Audit log
 
 Recorded in `audit_logs`: `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,
 `auth.refresh_reuse_detected`, `auth.session_revoked`, `auth.password_changed`,
-`auth.password_change_failed`, `user.profile_updated`. Each row has user, IP, user agent and
+`auth.password_change_failed`, `user.profile_updated`, `file.uploaded`, `file.downloaded`,
+`file.deleted`, `task.created`, `task.deleted`. Each row has user, IP, user agent and
 request id. Failure records are committed even though the request returns an error.
 
 ## Error responses and logging
@@ -50,6 +77,6 @@ In `production` the app refuses to start with the development JWT secret, a secr
 
 ## Not yet implemented
 
-File upload validation, archive safety, malware scanning (Phase 4); tool permissions, sandboxed
+OCR for scanned PDFs (not planned for v1); tool permissions, sandboxed
 code execution, SSRF guard, prompt-injection boundaries (Phase 6); approvals (Phase 8);
 email verification and password reset (not in the v1 spec; would need an email provider).

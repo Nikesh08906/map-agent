@@ -1,6 +1,6 @@
 # MAP — Database Design (PostgreSQL 16)
 
-Status: **Implemented** (Phase 3) as SQLAlchemy 2.x models in `backend/app/models/` and migration `0001`. Deviations from the Phase 1 draft: `files.metadata` is mapped as `file_metadata` in Python; `agent_executions` gained a `SUSPENDED` attempt status (paused for approval); enums live in `app/core/states.py`; `tasks.current_workflow_id` has no FK constraint (avoids a cycle, maintained by the service layer). RLS (§9) is not enabled yet.
+Status: **Implemented** (Phase 3) as SQLAlchemy 2.x models in `backend/app/models/` and migration `0001`. Deviations from the Phase 1 draft: `files.metadata` is mapped as `file_metadata` in Python; `agent_executions` gained a `SUSPENDED` attempt status (paused for approval); enums live in `app/core/states.py`; `tasks.current_workflow_id` has no FK constraint (avoids a cycle, maintained by the service layer). Phase 4 (migration `0002`) adds `files.scan_detail`, `parent_file_id` (ZIP members), `processing_attempts`, `lease_owner`, `lease_expires_at`, `processed_at` and the `ix_files_processing_queue` partial index, and enables forced RLS (§9) on every owner-scoped table; see docs/security/README.md for the non-superuser role requirement.
 
 Conventions: `id uuid pk default gen_random_uuid()` (UUIDv7 generated in app for index locality);
 `created_at`, `updated_at timestamptz not null default now()`; enums as Postgres enum types

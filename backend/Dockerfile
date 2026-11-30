@@ -9,7 +9,8 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 FROM base AS runtime
-RUN groupadd --system map && useradd --system --gid map --home /app map
+RUN groupadd --system map && useradd --system --gid map --home /app map \
+    && mkdir -p /data/storage && chown map:map /data/storage
 COPY --from=deps /app/.venv /app/.venv
 COPY app ./app
 COPY migrations ./migrations

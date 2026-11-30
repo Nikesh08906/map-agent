@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
@@ -61,6 +62,11 @@ class File(IdMixin, TimestampMixin, Base):
         Index("ix_files_owner_id_sha256", "owner_id", "sha256"),
         Index("ix_files_search", "search", postgresql_using="gin"),
         CheckConstraint("size_bytes >= 0", name="size_non_negative"),
+        Index(
+            "ix_files_processing_queue",
+            "created_at",
+            postgresql_where=text("status IN ('UPLOADED', 'PROCESSING') AND deleted_at IS NULL"),
+        ),
     )
 
     owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
@@ -83,6 +89,12 @@ class File(IdMixin, TimestampMixin, Base):
     )
     extracted_text_key: Mapped[str | None] = mapped_column(String(255))
     search: Mapped[str | None] = mapped_column(TSVECTOR)
+    scan_detail: Mapped[str | None] = mapped_column(String(255))
+    parent_file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("files.id"))
+    processing_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(tstz())
+    processed_at: Mapped[datetime | None] = mapped_column(tstz())
     expires_at: Mapped[datetime | None] = mapped_column(tstz())
     deleted_at: Mapped[datetime | None] = mapped_column(tstz())
 

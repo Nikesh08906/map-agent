@@ -1,6 +1,8 @@
 # Local development stack. Production deployment is documented in docs/deployment (Phase 12).
-# Services are added as the phases that need them land:
-#   Phase 4: object storage (S3-compatible) and ClamAV · Phase 6: sandbox-runner · Phase 7: worker
+# Services are added as the phases that need them land (Phase 6: sandbox-runner).
+# Local development stores files on a shared volume (MAP_STORAGE_BACKEND=local). Production
+# uses S3-compatible storage (Supabase Storage); see docs/deployment.
+# Malware scanning is optional: `docker compose --profile scan up` starts ClamAV.
 name: map
 
 services:
@@ -25,17 +27,39 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:
+    environment: &backend-env
       MAP_ENVIRONMENT: development
       MAP_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-map}:${POSTGRES_PASSWORD:-map}@postgres:5432/${POSTGRES_DB:-map}
       MAP_CORS_ALLOW_ORIGINS: http://localhost:5173
+      MAP_STORAGE_BACKEND: local
+      MAP_STORAGE_LOCAL_ROOT: /data/storage
+      MAP_CLAMAV_HOST: ${MAP_CLAMAV_HOST:-}
     ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - storage:/data/storage
     depends_on:
       postgres:
         condition: service_healthy
     command: >
       sh -c "alembic upgrade head &&
              uvicorn --factory app.main:create_app --host 0.0.0.0 --port 8000 --no-access-log"
+
+  file-worker:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+    command: ["python", "-m", "app.workers.file_processor"]
+
+  clamav:
+    image: clamav/clamav:1.4.7
+    profiles: ["scan"]
 
   frontend:
     image: node:22.21.1-bookworm-slim
@@ -51,4 +75,5 @@ services:
 
 volumes:
   pgdata:
+  storage:
   frontend_node_modules:

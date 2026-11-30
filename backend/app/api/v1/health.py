@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -38,7 +38,7 @@ async def live() -> LiveResponse:
     response_model=ReadyResponse,
     responses={503: {"model": ReadyResponse, "description": "A dependency is unavailable"}},
 )
-async def ready(db: Annotated[Database, Depends(get_database)]) -> JSONResponse:
+async def ready(request: Request, db: Annotated[Database, Depends(get_database)]) -> JSONResponse:
     checks: dict[str, CheckStatus] = {}
     try:
         await asyncio.wait_for(db.ping(), timeout=3)
@@ -46,6 +46,12 @@ async def ready(db: Annotated[Database, Depends(get_database)]) -> JSONResponse:
     except Exception as exc:  # report, never raise: this endpoint must answer
         log.warning("health.database_unavailable", error_type=type(exc).__name__)
         checks["database"] = "error"
+    try:
+        await asyncio.wait_for(request.app.state.object_store.ping(), timeout=3)
+        checks["storage"] = "ok"
+    except Exception as exc:
+        log.warning("health.storage_unavailable", error_type=type(exc).__name__)
+        checks["storage"] = "error"
     overall: CheckStatus = "ok" if all(v == "ok" for v in checks.values()) else "error"
     body = ReadyResponse(status=overall, checks=checks)
     return JSONResponse(body.model_dump(), status_code=200 if overall == "ok" else 503)

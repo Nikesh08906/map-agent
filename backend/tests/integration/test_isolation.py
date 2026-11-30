@@ -12,10 +12,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import pytest
-from fastapi.routing import APIRoute
 
 from app.main import create_app
-from tests.conftest import Account, SignUp
+from tests.conftest import Account, SignUp, upload
 
 
 @dataclass(frozen=True)
@@ -31,8 +30,29 @@ async def _session_url(owner: Account) -> str:
     return f"/api/v1/auth/sessions/{r.json()[0]['id']}"
 
 
+async def _file_url(owner: Account) -> str:
+    r = await upload(owner, "private.txt", b"owner's secret notes")
+    return f"/api/v1/files/{r.json()['id']}"
+
+
+async def _file_content_url(owner: Account) -> str:
+    return f"{await _file_url(owner)}/content"
+
+
+async def _task_url(owner: Account) -> str:
+    r = await owner.client.post(
+        "/api/v1/tasks", headers=owner.auth, json={"goal": "Summarise my private quarterly numbers"}
+    )
+    return f"/api/v1/tasks/{r.json()['id']}"
+
+
 CASES: list[Case] = [
     Case("DELETE", "/api/v1/auth/sessions/{session_id}", _session_url),
+    Case("GET", "/api/v1/files/{file_id}", _file_url),
+    Case("GET", "/api/v1/files/{file_id}/content", _file_content_url),
+    Case("DELETE", "/api/v1/files/{file_id}", _file_url),
+    Case("GET", "/api/v1/tasks/{task_id}", _task_url),
+    Case("DELETE", "/api/v1/tasks/{task_id}", _task_url),
 ]
 
 # Routes with path parameters that are not user-owned resources.
@@ -40,13 +60,15 @@ EXEMPT: set[tuple[str, str]] = set()
 
 
 def test_every_owned_resource_route_is_covered() -> None:
-    app = create_app()
+    # The OpenAPI document lists every mounted route, however routers are nested.
+    paths = create_app().openapi()["paths"]
     parametrised = {
-        (method, route.path)
-        for route in app.routes
-        if isinstance(route, APIRoute) and "{" in route.path
-        for method in route.methods
+        (method.upper(), path)
+        for path, operations in paths.items()
+        if "{" in path
+        for method in operations
     }
+    assert parametrised, "no parametrised routes found; the discovery logic is broken"
     covered = {(c.method, c.route) for c in CASES} | EXEMPT
     missing = parametrised - covered
     assert not missing, f"Add isolation cases for: {sorted(missing)}"
@@ -65,6 +87,8 @@ async def test_other_users_resources_are_invisible(case: Case, sign_up: SignUp) 
     assert response.json()["code"] == "not_found"
 
     # The owner's resource is untouched and still reachable by the owner.
+    if case.method == "DELETE" and "/sessions/" not in url:
+        assert (await owner.client.get(url, headers=owner.auth)).status_code == 200
     still_there = await owner.client.get("/api/v1/auth/sessions", headers=owner.auth)
     assert len(still_there.json()) >= 1
 
@@ -75,3 +99,25 @@ async def test_session_lists_are_per_user(sign_up: SignUp) -> None:
     a_ids = {s["id"] for s in (await a.client.get("/api/v1/auth/sessions", headers=a.auth)).json()}
     b_ids = {s["id"] for s in (await b.client.get("/api/v1/auth/sessions", headers=b.auth)).json()}
     assert a_ids and b_ids and not (a_ids & b_ids)
+
+
+async def test_lists_never_include_other_users_data(sign_up: SignUp) -> None:
+    a = await sign_up("a@example.com")
+    b = await sign_up("b@example.com")
+    await upload(a, "a-only.txt", b"a")
+    await a.client.post("/api/v1/tasks", headers=a.auth, json={"goal": "A's private analysis"})
+    for path in ["/api/v1/files", "/api/v1/tasks"]:
+        assert (await b.client.get(path, headers=b.auth)).json()["items"] == []
+        assert len((await a.client.get(path, headers=a.auth)).json()["items"]) == 1
+
+
+async def test_cannot_attach_another_users_file_to_a_task(sign_up: SignUp) -> None:
+    a = await sign_up("a@example.com")
+    b = await sign_up("b@example.com")
+    file_id = (await upload(a, "a.txt", b"a")).json()["id"]
+    r = await b.client.post(
+        "/api/v1/tasks",
+        headers=b.auth,
+        json={"goal": "Use someone else's file", "file_ids": [file_id]},
+    )
+    assert r.status_code == 404

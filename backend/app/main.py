@@ -11,6 +11,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.responses import Response
 
 from app.api.errors import install_error_handlers
+from app.api.limits import BodySizeLimitMiddleware
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.db.session import Database
@@ -18,6 +19,7 @@ from app.observability.logging import configure_logging, get_logger
 from app.observability.metrics import registry
 from app.observability.middleware import RequestContextMiddleware
 from app.security.rate_limit import RateLimiter
+from app.storage.factory import build_object_store
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
+    app.state.object_store = build_object_store(settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allow_origins,
@@ -60,6 +63,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "Last-Event-ID",
         ],
         expose_headers=["X-Request-ID", "Retry-After"],
+    )
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        default_limit=settings.max_json_body_bytes,
+        upload_limit=settings.max_upload_bytes,
     )
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)

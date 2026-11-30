@@ -16,6 +16,8 @@ from tests.conftest import _run_alembic, alembic_config
 
 
 async def _insert_user(conn: object, email: str) -> uuid.UUID:
+    # Raw SQL here plays the role of a trusted system process, so it bypasses row security.
+    await conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))  # type: ignore[attr-defined]
     user_id = uuid.uuid4()
     await conn.execute(  # type: ignore[attr-defined]
         text(
@@ -59,12 +61,14 @@ async def test_result_cannot_be_delivered_without_passing_verification(db: Async
         "INSERT INTO results (id, owner_id, task_id, workflow_id, verification_status, summary,"
         " report, delivered) VALUES (:id, :o, :t, :w, :vs, 's', '{}', true)"
     )
-    with pytest.raises(IntegrityError, match="delivered_requires_pass"):
+    with pytest.raises(IntegrityError, match="delivered_requires_pass"):  # noqa: PT012
         async with db.begin() as conn:
+            await conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))
             await conn.execute(
                 insert, {"id": uuid.uuid4(), "o": owner, "t": task, "w": wf, "vs": "FAIL"}
             )
     async with db.begin() as conn:
+        await conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))
         await conn.execute(
             insert, {"id": uuid.uuid4(), "o": owner, "t": task, "w": wf, "vs": "PASS"}
         )

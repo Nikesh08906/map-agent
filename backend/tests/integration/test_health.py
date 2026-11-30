@@ -18,7 +18,7 @@ async def test_live(client: httpx.AsyncClient) -> None:
 async def test_ready_with_reachable_database(client: httpx.AsyncClient) -> None:
     response = await client.get("/api/v1/health/ready")
     assert response.status_code == 200, response.text
-    assert response.json() == {"status": "ok", "checks": {"database": "ok"}}
+    assert response.json() == {"status": "ok", "checks": {"database": "ok", "storage": "ok"}}
 
 
 async def test_ready_reports_unreachable_database(settings: Settings) -> None:
@@ -31,7 +31,7 @@ async def test_ready_reports_unreachable_database(settings: Settings) -> None:
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
             response = await c.get("/api/v1/health/ready")
     assert response.status_code == 503
-    assert response.json()["checks"] == {"database": "error"}
+    assert response.json()["checks"]["database"] == "error"
     assert "nope" not in response.text  # no connection details leak
 
 
