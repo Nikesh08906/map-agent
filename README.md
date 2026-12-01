@@ -1,1 +1,76 @@
-# map-agent
+# MAP — Multi-Agent Task Automation Platform
+
+MAP lets a user describe a goal, attach files, and have a coordinated set of specialised AI
+agents plan, execute, verify and report on the work. The user can watch real execution
+progress, approve sensitive actions, and download verified deliverables.
+
+> **Status: Phase 2 of 12 (repository and infrastructure).** The app shell, API skeleton,
+> database connectivity, tooling and CI are in place. Authentication, tasks, agents and the
+> workflow engine are not implemented yet. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+
+## Repository layout
+
+```
+backend/         FastAPI application (Python 3.12, uv)
+  app/           api · services · orchestration · agents · tools · providers · storage · ...
+  migrations/    Alembic migrations
+  tests/         unit and integration tests
+frontend/        React + TypeScript + Vite + Tailwind (pnpm)
+docs/            architecture, API, database, security, deployment, user guide
+infrastructure/  container and database bootstrap files
+docker-compose.yml
+```
+
+Module boundaries are enforced in CI by `import-linter` (see `backend/pyproject.toml`).
+
+## Prerequisites
+
+- Docker with Compose v2, **or** for running without containers: Python 3.12, [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22, pnpm 10, PostgreSQL 16.
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- Web app: http://localhost:5173
+- API docs: http://localhost:8000/api/docs
+- Readiness: http://localhost:8000/api/v1/health/ready
+
+## Running without Docker
+
+```bash
+cp .env.example .env            # point MAP_DATABASE_URL at your Postgres
+make setup
+cd backend && uv run uvicorn --factory app.main:create_app --reload
+cd frontend && pnpm dev         # proxies /api to http://localhost:8000
+```
+
+## Checks
+
+```bash
+make check            # everything CI runs
+make backend-check    # ruff, format, mypy (strict), import contracts, pytest
+make frontend-check   # eslint, prettier, tsc, vitest, production build
+```
+
+Backend tests that need a database use `MAP_TEST_DATABASE_URL`
+(default `postgresql+asyncpg://map:map@localhost:5432/map_test`; Compose creates `map_test`).
+Tests marked `live` call real external providers and are excluded by default.
+
+## Configuration
+
+All settings come from environment variables prefixed `MAP_`; see [.env.example](.env.example).
+No secrets are committed. In production the app refuses to start with the development JWT
+secret or wildcard CORS.
+
+## Documentation
+
+- [Requirements, risks and decisions](docs/architecture/01-requirements-risks-decisions.md)
+- [System architecture](docs/architecture/02-system-architecture.md)
+- [Agents, tools and workflow engine](docs/architecture/03-agents-tools-workflow.md)
+- [Implementation plan](docs/architecture/04-implementation-plan.md)
+- [Dependencies](docs/architecture/dependencies.md)
+- [Database design](docs/database/schema.md)
+- [API contracts](docs/api/api-contracts.md)
