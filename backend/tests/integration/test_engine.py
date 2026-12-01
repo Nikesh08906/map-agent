@@ -127,6 +127,24 @@ def _agent(role: AgentRole) -> Agent[Any, Any]:
     return next(cls() for cls in IMPLEMENTED if cls.role is role)
 
 
+async def test_manager_is_given_the_goal_files_and_only_available_agents(
+    engine_env: MakeEnv,
+) -> None:
+    env: Env = await engine_env(Script(manager=[plan(LOAD, CHART, ANALYSIS)]))
+    await env.run()
+    prompt = next(p for role, p in env.script.prompts if role == "Manager")
+    assert "Which regions sell best?" in prompt
+    assert "[F1] sales.csv (CSV)" in prompt
+    agents = prompt.split("Available agents", 1)[1]
+    for role in ("DATA", "VISUALIZATION", "ANALYSIS"):
+        assert f"- {role}:" in agents
+    # No search key in the test settings, so the Research Agent is not offered. (The Coding
+    # Agent stays available without a sandbox; it then reports that code was not run.)
+    assert "- RESEARCH:" not in agents
+    # Verification and reporting are added by the engine, never planned by the Manager.
+    assert "- VERIFICATION:" not in agents and "- REPORT:" not in agents
+
+
 async def test_independent_steps_run_in_parallel(engine_env: MakeEnv) -> None:
     SPANS.clear()
     agents = {

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
@@ -19,10 +20,16 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+# backend/app/core/config.py -> repository root. In the container image this resolves to a
+# path that does not exist, which pydantic-settings ignores.
+_REPO_ENV = Path(__file__).resolve().parents[3] / ".env"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="MAP_",
-        env_file=".env",
+        # The repository-root .env (as documented), then one in the working directory.
+        env_file=(_REPO_ENV, ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )

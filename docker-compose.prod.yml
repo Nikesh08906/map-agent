@@ -1,0 +1,105 @@
+# Production stack on one host: web (nginx + static app), api, workers, and a one-off
+# migration step. PostgreSQL and object storage are external (Supabase by default); see
+# docs/deployment/README.md. Put a TLS terminator (Caddy, a cloud load balancer, ...) in front
+# of `web`; nothing else is published.
+#
+#   cp .env.production.example .env.production   # fill it in
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Optional profiles:
+#   --profile db       a local PostgreSQL instead of Supabase (single-host installs)
+#   --profile scan     ClamAV malware scanning (set MAP_CLAMAV_HOST=clamav)
+#   --profile sandbox  the code sandbox on this host. It holds the Docker socket (root on the
+#                      host); prefer a dedicated VM with gVisor. Read docs/security first.
+name: map-prod
+
+x-backend: &backend
+  image: map-api:${MAP_VERSION:-latest}
+  build: ./backend
+  restart: unless-stopped
+  env_file:
+    - path: .env.production
+      required: true
+  environment: &backend-env
+    MAP_ENVIRONMENT: production
+    MAP_LOG_JSON: "true"
+  volumes:
+    # Only used when MAP_STORAGE_BACKEND=local; S3 is the production default.
+    - storage:/data/storage
+
+services:
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      # nginx in `web` is the only client; trust its X-Forwarded-For for client IPs.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  file-worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.file_processor"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Scale with `--scale workflow-worker=N`; steps are claimed from Postgres with leases.
+  workflow-worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.workflow_worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    image: map-web:${MAP_VERSION:-latest}
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["${MAP_WEB_BIND:-127.0.0.1:8080}:8080"]
+    depends_on: [api]
+
+  postgres:
+    image: postgres:16.11-bookworm
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-map}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-map}
+      MAP_APP_DB_PASSWORD: ${MAP_APP_DB_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/app-role.sql:/map/app-role.sql:ro
+      - ./infrastructure/postgres/prod-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.4.7
+    profiles: ["scan"]
+    restart: unless-stopped
+
+  sandbox-runner:
+    build: ./sandbox-runner
+    profiles: ["sandbox"]
+    restart: unless-stopped
+    environment:
+      SANDBOX_TOKEN: ${MAP_SANDBOX_TOKEN:-}
+      SANDBOX_IMAGE: map-sandbox-python:0.1.0
+      SANDBOX_RUNTIME: ${SANDBOX_RUNTIME:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  storage:
+  pgdata:

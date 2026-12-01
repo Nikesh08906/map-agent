@@ -27,3 +27,4 @@ coverage/
 # Local file storage
 backend/var/
 var/
+!.env.production.example
