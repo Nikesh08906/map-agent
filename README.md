@@ -4,11 +4,12 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 6b of 12 (code sandbox and Coding agent).** Database, authentication, file
+> **Status: Phase 6c of 12 (research, charts, analysis).** Database, authentication, file
 > upload and safe processing, tasks, row-level security, the AI provider layer, the tool
-> framework, the Data, Document and Coding agents, and the isolated code sandbox are in place.
-> The remaining agents arrive in Phase 6c and the planner and workflow engine in Phase 7, so
-> tasks are still only queued. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+> framework, the isolated code sandbox, SSRF-guarded web access, and the Data, Document,
+> Coding, Research, Visualization and Analysis agents are in place. The Verification and
+> Report agents arrive in Phase 6d and the planner and workflow engine in Phase 7, so tasks
+> are still only queued. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
 

@@ -290,3 +290,14 @@ class RecomputeTool(Tool[RecomputeInput, RecomputeOutput]):
             recorded_sha256=comp.result_sha256,
             recomputed_sha256=digest,
         )
+
+
+class GetComputationTool(Tool[RecomputeInput, ComputationOutput]):
+    name: ClassVar[str] = "data.get_computation"
+    description: ClassVar[str] = "Read a recorded computation: what was computed and its result."
+    risk: ClassVar[ToolRisk] = ToolRisk.READ_ONLY
+    input_model = RecomputeInput
+    output_model = ComputationOutput
+
+    async def run(self, inp: RecomputeInput, rt: ToolRuntime) -> ComputationOutput:
+        return ComputationOutput(computation=await Workspace(rt).computation(inp.computation_id))

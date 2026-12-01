@@ -141,4 +141,6 @@ def test_registry_names_are_unique_and_declared() -> None:
     for tool in tools.values():
         assert tool.name and tool.description
         assert isinstance(tool.risk, ToolRisk)
-        assert tool.requires_approval == (tool.risk is ToolRisk.CODE_EXECUTION)
+        assert tool.requires_approval == (
+            tool.risk in (ToolRisk.CODE_EXECUTION, ToolRisk.EXTERNAL_READ)
+        )

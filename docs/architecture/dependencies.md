@@ -82,7 +82,7 @@ Pinned on 2026-11-30 (Phase 2).
 
 ## Planned (added in the phase that needs them, with versions checked then)
 
-vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
+WeasyPrint, Jinja2 (Phase 9; `vl-convert-python` was dropped in 6c, see D-8) ·
 Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
 
 ## Storage decision (Phase 4)

@@ -8,7 +8,6 @@ the cited chunk makes the point ``uncertain`` and adds a warning.
 from __future__ import annotations
 
 import json
-import re
 import uuid
 from typing import Any, ClassVar
 
@@ -17,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.base import Agent, AgentContext
 from app.agents.contracts import AgentOutputBase, Claim, Evidence
 from app.agents.document import prompts
+from app.agents.quotes import quote_found
 from app.core.states import AgentRole, FileType
 from app.providers.types import Message
 from app.tools.base import ToolError
@@ -93,18 +93,6 @@ class DocumentResult(BaseModel):
 
 class DocumentAgentOutput(AgentOutputBase):
     documents: list[DocumentResult]
-
-
-_SPACE = re.compile(r"\s+")
-
-
-def normalise(text: str) -> str:
-    return _SPACE.sub(" ", text).strip().casefold().replace("“", '"').replace("”", '"')
-
-
-def quote_found(quote: str, chunk_text: str) -> bool:
-    q = normalise(quote).strip(" .…\"'")
-    return len(q) >= 3 and q in normalise(chunk_text)
 
 
 def chunk_ref(file_id: uuid.UUID, chunk: Chunk) -> str:

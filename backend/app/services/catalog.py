@@ -30,6 +30,8 @@ def agent_catalogue(settings: Settings, catalog: ModelCatalog) -> list[AgentInfo
     for cls in IMPLEMENTED:
         route = catalog.route(cls.role)
         usable = [s.key for s in route if s.provider in providers]
+        reason = None if usable else "No AI provider is configured for it."
+        reason = reason or cls.unavailable_reason(settings)
         out.append(
             AgentInfo(
                 role=cls.role,
@@ -38,8 +40,8 @@ def agent_catalogue(settings: Settings, catalog: ModelCatalog) -> list[AgentInfo
                 version=cls.version,
                 tools=sorted(cls.allowed_tools),
                 implemented=True,
-                available=bool(usable),
-                unavailable_reason=None if usable else "No AI provider is configured for it.",
+                available=reason is None,
+                unavailable_reason=reason,
                 models=usable,
             )
         )

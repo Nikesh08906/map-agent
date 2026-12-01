@@ -10,6 +10,7 @@ from app.tools.data_tools import (
     AggregateTool,
     AnomalyTool,
     CleanTool,
+    GetComputationTool,
     ProfileTool,
     QueryTool,
     RankTool,
@@ -17,6 +18,8 @@ from app.tools.data_tools import (
     RecomputeTool,
 )
 from app.tools.document_tools import ImageMetaTool, KnowledgeSearchTool, ReadDocumentTool
+from app.tools.viz_tools import RenderTool
+from app.tools.web_tools import WebFetchTool, WebSearchTool
 
 TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
     ReadTabularTool,
@@ -30,10 +33,14 @@ TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
     AnomalyTool,
     QueryTool,
     RecomputeTool,
+    GetComputationTool,
     ReadSourceTool,
     LintTool,
     RunTestsTool,
     ExecuteTool,
+    WebSearchTool,
+    WebFetchTool,
+    RenderTool,
 )
 
 

@@ -5,13 +5,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.agents.analysis.agent import AnalysisAgent
 from app.agents.base import Agent
 from app.agents.coding.agent import CodingAgent
 from app.agents.data.agent import DataAgent
 from app.agents.document.agent import DocumentAgent
+from app.agents.research.agent import ResearchAgent
+from app.agents.visualization.agent import VisualizationAgent
 from app.core.states import AgentRole
 
-IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (DataAgent, DocumentAgent, CodingAgent)
+IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (
+    DataAgent,
+    DocumentAgent,
+    CodingAgent,
+    ResearchAgent,
+    AnalysisAgent,
+    VisualizationAgent,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,34 +40,16 @@ PLANNED: tuple[PlannedAgent, ...] = (
         "Phase 7",
     ),
     PlannedAgent(
-        AgentRole.RESEARCH,
-        "Research Agent",
-        "Searches the web and cites sources. Needs a search API key.",
-        "Phase 6c",
-    ),
-    PlannedAgent(
-        AgentRole.ANALYSIS,
-        "Analysis Agent",
-        "Interprets results and makes evidence-backed recommendations.",
-        "Phase 6c",
-    ),
-    PlannedAgent(
-        AgentRole.VISUALIZATION,
-        "Visualization Agent",
-        "Builds charts from computed data.",
-        "Phase 6c",
-    ),
-    PlannedAgent(
         AgentRole.VERIFICATION,
         "Verification Agent",
         "Checks results against the goal and the evidence before delivery.",
-        "Phase 6c",
+        "Phase 6d",
     ),
     PlannedAgent(
         AgentRole.REPORT,
         "Report Agent",
         "Writes the final report from verified results.",
-        "Phase 6c",
+        "Phase 6d",
     ),
 )
 
