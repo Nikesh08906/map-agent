@@ -51,13 +51,13 @@ models/schemas → core
 
 | Module (`backend/app/…`) | Owns | Must not |
 |--------------------------|------|----------|
-| `core/` | settings (pydantic-settings), security primitives (hashing, JWT), error types, ids, clock | import anything app-specific |
+| `core/` | settings (pydantic-settings), security primitives (hashing, JWT), error types, ids, clock, **`states.py` (all enums and state machines)** | import anything app-specific |
 | `db/` | engine/session factory, base model, transaction helper | contain queries |
 | `models/` | SQLAlchemy ORM entities | contain business rules |
 | `schemas/` | Pydantic API DTOs (request/response), shared enums | touch the DB |
 | `repositories/` | all SQL; **every query on user data takes `owner_id`** | be called from api directly |
 | `services/` | use cases: auth, tasks, files, approvals, results, exports, history; transaction boundaries | call LLMs |
-| `orchestration/` | `states.py` (state machines), `planner` (wraps Manager), `plan_validator`, `dag`, `scheduler`, `executor`, `reaper`, `policy` (risk + approval gates), `budget`, `conditions` | contain agent logic |
+| `orchestration/` | `planner` (wraps Manager), `plan_validator`, `dag`, `scheduler`, `executor`, `reaper`, `policy` (risk + approval gates), `budget`, `conditions` | contain agent logic |
 | `agents/<name>/` | one package per agent: `contract.py` (input/output models), `agent.py`, `prompts/` | call other agents directly; access DB; read env/secrets |
 | `tools/` | `Tool` base, registry, concrete tools (file parsing, data ops, web, sandbox exec, viz render, report render, knowledge search) | bypass `ToolContext` permission checks |
 | `providers/` | `LLMProvider` protocol, Gemini, OpenAI-compatible, Mock; `LLMClient` (fallback, retries, budget, usage) | know about agents |

@@ -17,6 +17,7 @@ from app.db.session import Database
 from app.observability.logging import configure_logging, get_logger
 from app.observability.metrics import registry
 from app.observability.middleware import RequestContextMiddleware
+from app.security.rate_limit import RateLimiter
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allow_origins,

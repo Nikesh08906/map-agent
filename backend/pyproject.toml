@@ -16,6 +16,9 @@ dependencies = [
     "structlog==26.1.0",
     "prometheus-client==0.26.0",
     "httpx==0.28.1",
+    "argon2-cffi==25.1.0",
+    "pyjwt==2.15.1",
+    "email-validator==2.4.0",
 ]
 
 [dependency-groups]
@@ -48,7 +51,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "N", "SIM", "PT"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106", "PT018"]
 
 [tool.mypy]
 python_version = "3.12"

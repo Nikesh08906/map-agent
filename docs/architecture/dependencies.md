@@ -31,6 +31,9 @@ Pinned on 2026-11-30 (Phase 2).
 | structlog | 26.1.0 | Structured JSON logging |
 | prometheus-client | 0.26.0 | `/metrics` |
 | httpx | 0.28.1 | Outbound HTTP (LLM providers, research tools) and test client |
+| argon2-cffi | 25.1.0 | Argon2id password hashing (Phase 3) |
+| pyjwt | 2.15.1 | Access-token signing and validation (Phase 3) |
+| email-validator | 2.4.0 | Email validation for Pydantic `EmailStr` (Phase 3) |
 
 ## Backend development
 
@@ -68,7 +71,7 @@ Pinned on 2026-11-30 (Phase 2).
 
 ## Planned (added in the phase that needs them, with versions checked then)
 
-argon2-cffi, PyJWT (Phase 3) · python-multipart, pypdf, python-docx, openpyxl, pandas, pyarrow,
+python-multipart, pypdf, python-docx, openpyxl, pandas, pyarrow,
 defusedxml, Pillow, S3 client (Phase 4) · vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
 Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
 

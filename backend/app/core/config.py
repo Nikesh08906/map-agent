@@ -45,8 +45,21 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173"]
     )
 
-    # Used to sign access tokens from Phase 3 on. Must be set explicitly in production.
+    # --- Authentication ---
+    # Signs access tokens (HS256). Must be a random 32+ character value in production.
     jwt_secret: SecretStr = SecretStr("dev-only-insecure-secret-change-me")
+    jwt_issuer: str = "map-api"
+    jwt_audience: str = "map-web"
+    access_token_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+    refresh_token_ttl_days: int = Field(default=14, ge=1, le=90)
+    refresh_cookie_name: str = "map_refresh"
+    refresh_cookie_secure: bool = True  # browsers accept Secure cookies on http://localhost
+    password_min_length: int = Field(default=12, ge=8)
+
+    # --- Rate limits (per API process; see docs/security for multi-instance notes) ---
+    login_max_failures: int = 5
+    login_failure_window_seconds: int = 900
+    auth_requests_per_minute_per_ip: int = 30
 
     @field_validator("cors_allow_origins", mode="before")
     @classmethod
