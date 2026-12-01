@@ -1,77 +1,50 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Outlet, type RouteObject } from 'react-router'
 
+import { AgentsPage } from '@/features/agents/AgentsPage'
+import { ApprovalsPage } from '@/features/approvals/ApprovalsPage'
+import { LoginPage, RegisterPage } from '@/features/auth/AuthPages'
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import { RequireAuth } from '@/features/auth/RequireAuth'
+import { KnowledgePage } from '@/features/knowledge/KnowledgePage'
+import { ResultPage } from '@/features/results/ResultPage'
+import { ResultsPage } from '@/features/results/ResultsPage'
+import { SettingsPage } from '@/features/settings/SettingsPage'
+import { NewTaskPage } from '@/features/tasks/NewTaskPage'
+import { TaskDetailPage } from '@/features/tasks/TaskDetailPage'
+import { TasksPage } from '@/features/tasks/TasksPage'
 import { AppLayout } from '@/layouts/AppLayout'
 
-import { NotBuiltYet } from './NotBuiltYet'
+import { NotFound } from './NotFound'
 
-export const routes = [
+export const routes: RouteObject[] = [
   {
-    path: '/',
-    element: <AppLayout />,
+    element: (
+      <AuthProvider>
+        <Outlet />
+      </AuthProvider>
+    ),
     children: [
+      { path: 'login', element: <LoginPage /> },
+      { path: 'register', element: <RegisterPage /> },
       {
-        index: true,
+        path: '/',
         element: (
-          <NotBuiltYet
-            title="New task"
-            phase={10}
-            purpose="Describe a goal, attach files, review the plan and start the task."
-          />
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
         ),
-      },
-      {
-        path: 'tasks',
-        element: (
-          <NotBuiltYet title="Tasks" phase={10} purpose="Search and reopen previous tasks." />
-        ),
-      },
-      {
-        path: 'approvals',
-        element: (
-          <NotBuiltYet
-            title="Approvals"
-            phase={10}
-            purpose="Approve or reject sensitive actions agents want to take."
-          />
-        ),
-      },
-      {
-        path: 'results',
-        element: (
-          <NotBuiltYet title="Results" phase={10} purpose="Read and download verified results." />
-        ),
-      },
-      {
-        path: 'agents',
-        element: (
-          <NotBuiltYet
-            title="Agents"
-            phase={10}
-            purpose="What each of the nine agents does and which tools it may use."
-          />
-        ),
-      },
-      {
-        path: 'knowledge',
-        element: (
-          <NotBuiltYet
-            title="Knowledge"
-            phase={10}
-            purpose="Your uploaded files, reusable across tasks."
-          />
-        ),
-      },
-      {
-        path: 'settings',
-        element: (
-          <NotBuiltYet title="Settings" phase={10} purpose="Profile, password and sessions." />
-        ),
-      },
-      {
-        path: '*',
-        element: (
-          <NotBuiltYet title="Page not found" phase={10} purpose="This address does not exist." />
-        ),
+        children: [
+          { index: true, element: <NewTaskPage /> },
+          { path: 'tasks', element: <TasksPage /> },
+          { path: 'tasks/:taskId', element: <TaskDetailPage /> },
+          { path: 'approvals', element: <ApprovalsPage /> },
+          { path: 'results', element: <ResultsPage /> },
+          { path: 'results/:resultId', element: <ResultPage /> },
+          { path: 'agents', element: <AgentsPage /> },
+          { path: 'knowledge', element: <KnowledgePage /> },
+          { path: 'settings', element: <SettingsPage /> },
+          { path: '*', element: <NotFound /> },
+        ],
       },
     ],
   },

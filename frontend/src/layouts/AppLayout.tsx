@@ -1,6 +1,10 @@
 import { NavLink, Outlet } from 'react-router'
 
+import { useQuery } from '@tanstack/react-query'
+
 import { ServerStatus } from '@/components/ui/ServerStatus'
+import { useAuth } from '@/features/auth/context'
+import { listApprovals } from '@/services/api'
 
 const NAV = [
   { to: '/', label: 'New task', end: true },
@@ -12,7 +16,25 @@ const NAV = [
   { to: '/settings', label: 'Settings' },
 ] as const
 
+function PendingCount() {
+  const pending = useQuery({
+    queryKey: ['approvals', 'count'],
+    queryFn: () => listApprovals({ status: 'PENDING' }),
+    refetchInterval: 15_000,
+  })
+  const count = pending.data?.items.length ?? 0
+  if (!count) return null
+  const label = pending.data?.next_cursor ? `${String(count)}+` : String(count)
+  return (
+    <span className="ml-1 rounded-full bg-black px-1.5 text-xs text-white">
+      {label}
+      <span className="sr-only"> waiting</span>
+    </span>
+  )
+}
+
 export function AppLayout() {
+  const { state, logout } = useAuth()
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside className="border-b border-line md:w-56 md:border-r md:border-b-0">
@@ -33,10 +55,23 @@ export function AppLayout() {
               }
             >
               {item.label}
+              {item.to === '/approvals' ? <PendingCount /> : null}
             </NavLink>
           ))}
         </nav>
-        <div className="hidden px-5 py-4 md:block">
+        <div className="hidden space-y-3 px-5 py-4 md:block">
+          {state.user ? (
+            <div className="text-xs">
+              <p className="truncate font-medium">{state.user.display_name}</p>
+              <button
+                type="button"
+                className="text-muted underline-offset-4 hover:underline"
+                onClick={() => void logout()}
+              >
+                Sign out
+              </button>
+            </div>
+          ) : null}
           <ServerStatus />
         </div>
       </aside>
