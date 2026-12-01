@@ -18,6 +18,8 @@ from app.providers.catalog import ModelCatalog
 from app.providers.client import LLMClient
 from app.providers.mock import MockProvider
 from app.storage.factory import build_object_store
+from app.tools.base import Tool
+from app.tools.registry import build_tools
 from tests.conftest import SignUp, upload
 from tests.fixtures.samples import SALES_CSV
 from tests.integration.engine_support import Env, MakeEnv, Script
@@ -35,6 +37,7 @@ async def engine_env(
         approval: bool = False,
         agents: dict[AgentRole, Agent[Any, Any]] | None = None,
         config: EngineConfig | None = None,
+        tools: dict[str, Tool[Any, Any]] | None = None,
     ) -> Env:
         account = await sign_up(email=f"u{uuid.uuid4().hex[:8]}@example.com")
         r = await upload(account, "sales.csv", SALES_CSV)
@@ -70,6 +73,7 @@ async def engine_env(
             worker_id="worker-a",
             scratch_root=tmp_path,
             agents=all_agents,
+            tools={**build_tools(), **(tools or {})},
         )
         return Env(
             account,

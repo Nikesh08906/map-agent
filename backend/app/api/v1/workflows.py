@@ -34,6 +34,8 @@ MAX_STREAM_SECONDS = 15 * 60
 
 def to_out(view: WorkflowView) -> WorkflowOut:
     wf, plan = view.workflow, view.workflow.plan or {}
+    superseded = set(plan.get("superseded", []))
+    repairs = plan.get("repairs", {})
     return WorkflowOut(
         id=wf.id,
         task_id=wf.task_id,
@@ -54,10 +56,13 @@ def to_out(view: WorkflowView) -> WorkflowOut:
                 attempts=n.attempts,
                 max_attempts=n.max_attempts,
                 condition=n.condition,
+                superseded=n.key in superseded,
+                repair_round=int(repairs.get(n.key, {}).get("round", 0)),
                 updated_at=n.updated_at,
             )
             for n in view.nodes
         ],
+        repair_rounds=wf.repair_rounds,
         cancel_requested=wf.cancel_requested_at is not None,
         failure_reason=wf.failure_reason,
         usage_tokens=wf.usage_tokens,

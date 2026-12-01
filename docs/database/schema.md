@@ -47,7 +47,7 @@ Files are user-level (reusable across tasks → Knowledge library, assumption A-
 
 | Table | Columns | Constraints / indexes |
 |-------|---------|-----------------------|
-| `approval_requests` | owner_id, task_id, workflow_id, node_id (nullable for PLAN), kind enum(PLAN, TOOL_ACTION), tool_name, action_summary, params_redacted jsonb, params_hash, risk_level enum(low, medium, high), risk_description, status enum(PENDING, APPROVED, REJECTED, EXPIRED, CANCELLED), expires_at | idx(owner_id, status), partial unique(node_id, params_hash) where status='PENDING' |
+| `approval_requests` | owner_id, task_id, workflow_id, node_id (nullable for PLAN), kind enum(PLAN, TOOL_ACTION), tool_name, action_summary, params_redacted jsonb, params_hash, risk_level enum(low, medium, high), risk_description, status enum(PENDING, APPROVED, REJECTED, EXPIRED, CANCELLED), expires_at, applied_at (engine acted on the decision; migration 0003) | idx(owner_id, status), partial unique(node_id, params_hash) where status='PENDING', partial idx(created_at) where applied_at is null |
 | `approval_decisions` | request_id→approval_requests (unique), decided_by→users, decision enum(APPROVE, REJECT), comment, ip, user_agent | unique(request_id); immutable (no update grants for app role) |
 | `verification_reports` | workflow_id, node_id, execution_id, status enum(PASS, FAIL), checks jsonb, issues jsonb, retry_recommendation jsonb, limitations jsonb, round_no | idx(workflow_id, created_at) |
 | `results` | task_id, workflow_id (unique), owner_id, verification_report_id→verification_reports, verification_status, summary, report jsonb (ReportDocument), delivered bool | **check(not delivered or verification_status='PASS')**, idx(owner_id, created_at) |

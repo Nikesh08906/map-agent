@@ -74,20 +74,25 @@ ANALYSIS = {"key": "analyse", "role": "ANALYSIS", "objective": "Explain.", "depe
 @dataclass
 class Script:
     manager: list[dict[str, Any]]
-    verdict: dict[str, Any] = field(default_factory=lambda: VERDICT_PASS)
+    # One verdict for every verification, or one per verification round in order.
+    verdict: dict[str, Any] | list[dict[str, Any]] = field(default_factory=lambda: VERDICT_PASS)
     calls: list[str] = field(default_factory=list)
+    prompts: list[tuple[str, str]] = field(default_factory=list)  # (agent, last message)
 
     def __call__(self, req: ChatRequest) -> str:
         system = next(m.content for m in req.messages if "You are the " in m.content)
         role = system.split("You are the ", 1)[1].split(" Agent", 1)[0]
         self.calls.append(role)
+        self.prompts.append((role, req.messages[-1].content))
         if role == "Manager":
             return json.dumps(self.manager[min(self.calls.count("Manager"), len(self.manager)) - 1])
         replies = {
             "Data": DATA_PLAN,
             "Visualization": CHARTS,
             "Analysis": ANALYSE,
-            "Verification": self.verdict,
+            "Verification": self.verdict
+            if isinstance(self.verdict, dict)
+            else self.verdict[min(self.calls.count("Verification"), len(self.verdict)) - 1],
             "Report": REPORT,
         }
         return json.dumps(replies[role])

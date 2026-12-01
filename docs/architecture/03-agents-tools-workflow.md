@@ -141,16 +141,16 @@ Terminal states: COMPLETED, FAILED, SKIPPED, CANCELLED. Transitions not in the t
 | Provider call | 429/5xx/timeout | 3 tries, exp. backoff + jitter, honour Retry-After; then fallback model | inside LLMClient |
 | Structured output | invalid JSON/schema | 1 repair re-prompt | then `ProviderError(invalid_output)` |
 | Node attempt | retryable error or lease expiry | 2 retries (3 attempts) | new attempt row, backoff 5s·2ⁿ |
-| Verification repair | FAIL with `retry_recommendation` | 2 rounds | Manager.repair adds/re-runs targeted nodes; superseded outputs kept |
+| Verification repair | FAIL with `retry_recommendation` | 2 rounds | the engine adds copies of the flagged steps and everything downstream (`load_r1`, `verify_r1`, …) with the verifier's instructions; superseded nodes and outputs kept (deterministic, no Manager call; see 07-orchestration.md) |
 | Re-plan | repair impossible / Manager decides | 1 | new workflow version for the task |
 | Budgets | per workflow | 30 min wall clock, 400k tokens, cost cap from config | `BudgetExceeded` → workflow FAILED with explanation |
 
 A task can never be COMPLETED while its latest verification is FAIL — enforced by a
-transition guard and a DB check (`results.verification_status = 'PASS'` required for
+transition guard (`set_task(..., verified=True)` is required to complete) and a DB check (`results.verification_status = 'PASS'` required for
 `delivered=true`).
 
 ## 7. Approval model
 
-- `ApprovalRequest`: kind (`PLAN`, `TOOL_ACTION`), node, tool, **action summary**, exact parameters (redacted view), `params_hash`, risk level + human-readable risk text, expiry (default 24 h → node CANCELLED).
+- `ApprovalRequest`: kind (`PLAN`, `TOOL_ACTION`), node, tool, **action summary**, exact parameters (redacted view), `params_hash`, risk level + human-readable risk text, expiry (24 h for tools, 7 days for plans; an expired tool request is treated as rejected, an expired plan cancels the run).
 - Decision: approve/reject + optional comment, by the task owner only, recorded with time and request metadata; immutable.
 - A grant authorises exactly one `(node_id, tool, params_hash)`; changed parameters need a new approval. AI output can never create a decision.

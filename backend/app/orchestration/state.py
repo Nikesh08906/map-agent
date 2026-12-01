@@ -59,9 +59,25 @@ def set_workflow(
     )
 
 
-def set_task(session: AsyncSession, workflow: Workflow, task: Task, new: TaskStatus) -> None:
+class UnverifiedCompletionError(RuntimeError):
+    """A task may only complete with a delivered result whose verification passed."""
+
+
+def set_task(
+    session: AsyncSession,
+    workflow: Workflow,
+    task: Task,
+    new: TaskStatus,
+    *,
+    verified: bool = False,
+) -> None:
+    """``verified`` must be True to complete a task: the caller states that the result being
+    delivered passed verification (the database also refuses a delivered, unverified
+    result)."""
     if task.status is new:
         return
+    if new is TaskStatus.COMPLETED and not verified:
+        raise UnverifiedCompletionError(f"Task {task.id} cannot complete without verification.")
     assert_transition(TASK_TRANSITIONS, task.status, new, entity="task")
     old = task.status
     task.status = new
