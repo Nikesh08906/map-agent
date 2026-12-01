@@ -89,3 +89,52 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  e2e:
+    # Real browser against the real stack (API, Postgres, file processing, workflow engine,
+    # PDF export) with a scripted model in place of an AI provider.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.11-bookworm
+        env:
+          POSTGRES_USER: map
+          POSTGRES_PASSWORD: map
+          POSTGRES_DB: map_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U map -d map_e2e" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+    env:
+      MAP_E2E_DATABASE_URL: postgresql+asyncpg://map:map@localhost:5432/map_e2e
+      MAP_E2E_PYTHON: uv run python
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libcairo2 fonts-dejavu-core
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+        working-directory: backend
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
+      - run: pnpm e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7

@@ -1,4 +1,4 @@
-.PHONY: setup check backend-check frontend-check sandbox-check sandbox-image up down
+.PHONY: setup check backend-check frontend-check sandbox-check sandbox-image e2e up down
 
 setup:            ## install backend and frontend dependencies
 	cd backend && uv sync --frozen
@@ -11,6 +11,9 @@ backend-check:    ## lint, format, types, architecture contracts, tests
 
 frontend-check:   ## lint, format, types, tests, production build
 	cd frontend && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build
+
+e2e:              ## Playwright against the real stack (needs Postgres and database map_e2e)
+	cd frontend && MAP_E2E_PYTHON='uv run python' pnpm e2e
 
 sandbox-image:    ## build the image the sandbox-runner starts for each job
 	docker build -t map-sandbox-python:0.1.0 sandbox-runner/images/python

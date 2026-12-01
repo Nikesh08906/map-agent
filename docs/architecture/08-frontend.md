@@ -100,3 +100,29 @@ tests exercise the real routing, auth flow, query cache and SSE parser without a
 - `lib.test.ts`, `http.test.ts`, `ServerStatus.test.tsx`: helpers, the HTTP layer, readiness.
 
 Not covered here: a real browser against a real backend. That is Phase 11 (Playwright).
+
+## End-to-end tests (Phase 11)
+
+`pnpm e2e` (in `frontend/`) runs Playwright in Chromium against the real stack:
+
+- `backend/tests/e2e/serve.py` starts the API, the file processor and the workflow engine in
+  one process on port 8001, after resetting and migrating the `map_e2e` database. The only
+  stand-in is the model: a scripted mock returns fixed, valid JSON for each agent. Uploads,
+  scanning hook, file processing, RLS, the engine's leases and state machine, the data
+  computation, chart rendering, verification, report delivery, PDF export in the isolated
+  renderer, SSE and cookies are all real.
+- The web app is the production build served by `vite preview`, which proxies `/api` to it.
+
+| Spec | What it proves |
+| --- | --- |
+| `auth.spec.ts` | Signed-out redirect and return to the requested page; a reload keeps the session through the httpOnly refresh cookie; sign out ends it; a wrong password is refused. |
+| `task-flow.spec.ts` | Upload a CSV and wait for READY; create a task with plan approval; the plan appears with live activity; approve it; the run completes; the result shows the report, a passing verification and the chart; the PDF downloads and starts with `%PDF-`; the result is listed. A second user cannot open the first user's task. |
+
+Passing E2E tests say the product works end to end with a well-behaved model. They say
+nothing about the quality of a real model's plans or reports; no real provider has been run.
+
+Prerequisites: Postgres with a `map` role (`MAP_E2E_DATABASE_URL`, default
+`postgresql+asyncpg://map:map@localhost:5432/map_e2e`, database must exist), the backend
+environment (`uv sync`; `MAP_E2E_PYTHON` picks the interpreter, default `.venv/bin/python`),
+the Pango/Cairo libraries for PDF export, and a Chromium for Playwright. CI runs the suite in
+the `e2e` job and keeps the HTML report when it fails.
