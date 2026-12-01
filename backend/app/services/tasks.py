@@ -155,6 +155,66 @@ class TaskService:
             created_to=created_to,
         )
 
+    async def rerun(
+        self,
+        owner_id: uuid.UUID,
+        task_id: uuid.UUID,
+        instructions: str | None,
+        meta: RequestMeta,
+    ) -> TaskView:
+        """Start a new workflow version for a finished task. Earlier versions, their results
+        and files stay as they were."""
+        task = await self.tasks.get_owned(owner_id, task_id, lock=True)
+        if task is None:
+            raise NotFoundError("Task not found.")
+        if task.status not in TERMINAL_TASK_STATES:
+            raise ConflictError("Only finished, failed or cancelled tasks can be run again.")
+        files = await self.tasks.files_for(task.id)
+        if any(f.deleted_at is not None or f.status is not FileStatus.READY for f in files):
+            raise ConflictError("A file of this task was deleted or is not ready.")
+        versions = await self.tasks.workflow_versions(task.id)
+        if instructions is not None:
+            task.instructions = instructions or None
+        workflow = await self.tasks.add_workflow(
+            Workflow(
+                id=uuid7(),
+                task_id=task.id,
+                owner_id=owner_id,
+                version_no=max(versions, default=0) + 1,
+                status=WorkflowStatus.PLANNING,
+                budget={
+                    "max_cost_usd": task.settings.get("max_cost_usd"),
+                },
+            )
+        )
+        previous = task.status
+        task.current_workflow_id = workflow.id
+        task.completed_at = None
+        self._transition(task, TaskStatus.QUEUED)
+        await self.tasks.add_event(
+            WorkflowEvent(
+                workflow_id=workflow.id,
+                owner_id=owner_id,
+                type="task.status",
+                payload={
+                    "task_id": str(task.id),
+                    "from": previous.value,
+                    "to": TaskStatus.QUEUED.value,
+                    "rerun": True,
+                    "at": utcnow().isoformat(),
+                },
+            )
+        )
+        await self.audit.record(
+            "task.rerun",
+            meta,
+            user_id=owner_id,
+            target_type="task",
+            target_id=str(task.id),
+            details={"version": workflow.version_no},
+        )
+        return TaskView(task=task, files=files, workflow=workflow)
+
     async def delete(self, owner_id: uuid.UUID, task_id: uuid.UUID, meta: RequestMeta) -> None:
         task = await self.tasks.get_owned(owner_id, task_id)
         if task is None:

@@ -163,6 +163,14 @@ class ArtifactKind(StrEnum):
     OTHER = "OTHER"
 
 
+class ExportStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+    EXPIRED = "EXPIRED"  # its files were removed by the retention sweep
+
+
 class ProviderName(StrEnum):
     GEMINI = "GEMINI"
     GROQ = "GROQ"

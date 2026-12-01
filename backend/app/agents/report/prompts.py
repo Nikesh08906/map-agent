@@ -14,10 +14,13 @@ Rules:
 """
 
 
-def report_prompt(objective: str, status: str, claims: str, charts: str, limitations: str) -> str:
+def report_prompt(
+    objective: str, status: str, claims: str, charts: str, limitations: str, style: str
+) -> str:
     return (
         f"Goal:\n{objective}\n\nVerification result: {status}\n\nClaims (JSON):\n{claims}\n\n"
         f"Charts (JSON):\n{charts}\n\nKnown limitations:\n{limitations}\n\n"
+        f"Style:\n{style}\n\n"
         "Write the report: a title, a short executive summary (1-3 paragraphs), sections with "
         "headings, recommendations if the claims support any, and limitations."
     )

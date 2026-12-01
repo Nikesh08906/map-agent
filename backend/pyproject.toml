@@ -28,6 +28,8 @@ dependencies = [
     "pillow==13.0.0",
     "pandas==3.1.1",
     "pyarrow==26.0.1",
+    "weasyprint==70.0",
+    "cairosvg==2.9.1",
 ]
 
 [dependency-groups]
@@ -71,7 +73,7 @@ plugins = ["pydantic.mypy"]
 packages = ["app"]
 
 [[tool.mypy.overrides]]
-module = ["boto3.*", "botocore.*", "docx.*", "openpyxl.*", "moto.*", "defusedxml.*"]
+module = ["boto3.*", "botocore.*", "docx.*", "openpyxl.*", "moto.*", "defusedxml.*", "cairosvg.*", "weasyprint.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -51,6 +51,7 @@ Files are user-level (reusable across tasks → Knowledge library, assumption A-
 | `approval_decisions` | request_id→approval_requests (unique), decided_by→users, decision enum(APPROVE, REJECT), comment, ip, user_agent | unique(request_id); immutable (no update grants for app role) |
 | `verification_reports` | workflow_id, node_id, execution_id, status enum(PASS, FAIL), checks jsonb, issues jsonb, retry_recommendation jsonb, limitations jsonb, round_no | idx(workflow_id, created_at) |
 | `results` | task_id, workflow_id (unique), owner_id, verification_report_id→verification_reports, verification_status, summary, report jsonb (ReportDocument), delivered bool | **check(not delivered or verification_status='PASS')**, idx(owner_id, created_at) |
+| `exports` | owner_id, task_id, result_id→results, format check(pdf, docx, csv, json), status enum(PENDING, RUNNING, DONE, FAILED, EXPIRED), on_demand, attempts, artifact_ids jsonb, error, lease_owner, lease_expires_at, finished_at (migration 0004) | idx(result_id), partial idx(created_at) where status in (PENDING, RUNNING); RLS like the other owned tables |
 | `artifacts` | owner_id, task_id, workflow_id, node_id, result_id (nullable), kind enum(report_pdf, report_docx, report_md, dataset_csv, dataset_parquet, dataset_json, chart_svg, chart_png, code_patch, code_file, other), storage_key unique, filename, content_type, size_bytes, sha256, expires_at | idx(owner_id, task_id), idx(result_id) |
 
 ## 5. Providers and usage

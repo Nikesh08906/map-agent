@@ -16,10 +16,11 @@ from datetime import timedelta
 import pytest
 
 from app.core.clock import utcnow
-from app.core.states import ApprovalKind, ApprovalStatus, RiskLevel
+from app.core.states import ApprovalKind, ApprovalStatus, ArtifactKind, ExportStatus, RiskLevel
 from app.db.session import Database
 from app.main import create_app
-from app.models import ApprovalRequest
+from app.models import ApprovalRequest, Artifact, Export, Result
+from app.storage.base import ObjectStore
 from tests.conftest import Account, SignUp, upload
 
 
@@ -99,6 +100,66 @@ async def _approval_decision_url(owner: Account) -> str:
     return f"{await _approval_url(owner)}/decision"
 
 
+async def _owned_result(owner: Account) -> dict[str, str]:
+    """A task of the owner's with a result, a stored file and an export job."""
+    r = await owner.client.post(
+        "/api/v1/tasks", headers=owner.auth, json={"goal": "Summarise my private quarterly numbers"}
+    )
+    task = r.json()
+    db: Database = owner.app.state.db
+    store: ObjectStore = owner.app.state.object_store
+    owner_id, task_id = uuid.UUID(owner.user_id), uuid.UUID(task["id"])
+    async with db.system_session() as s, s.begin():
+        result = Result(
+            owner_id=owner_id,
+            task_id=task_id,
+            workflow_id=uuid.UUID(task["current_workflow"]["id"]),
+            summary="Private summary.",
+            report={"title": "Private"},
+            delivered=False,
+        )
+        s.add(result)
+        await s.flush()
+        key = f"users/{owner_id}/tasks/{task_id}/results/{result.id}/report.md"
+        await store.put_bytes(key, b"# Private", "text/markdown")
+        artifact = Artifact(
+            owner_id=owner_id,
+            task_id=task_id,
+            workflow_id=result.workflow_id,
+            result_id=result.id,
+            kind=ArtifactKind.REPORT_MD,
+            storage_key=key,
+            filename="report.md",
+            content_type="text/markdown",
+            size_bytes=9,
+            sha256="0" * 64,
+        )
+        export = Export(
+            owner_id=owner_id,
+            task_id=task_id,
+            result_id=result.id,
+            format="pdf",
+            status=ExportStatus.PENDING,
+            on_demand=True,
+            attempts=0,
+            artifact_ids=[],
+        )
+        s.add_all([artifact, export])
+    return {
+        "task": f"/api/v1/tasks/{task_id}",
+        "result": f"/api/v1/results/{result.id}",
+        "artifact": f"/api/v1/artifacts/{artifact.id}",
+        "export": f"/api/v1/exports/{export.id}",
+    }
+
+
+def _from_result(kind: str, suffix: str = "") -> Callable[[Account], Awaitable[str]]:
+    async def make(owner: Account) -> str:
+        return (await _owned_result(owner))[kind] + suffix
+
+    return make
+
+
 CASES: list[Case] = [
     Case("DELETE", "/api/v1/auth/sessions/{session_id}", _session_url),
     Case("GET", "/api/v1/files/{file_id}", _file_url),
@@ -117,6 +178,13 @@ CASES: list[Case] = [
         _approval_decision_url,
         json={"decision": "APPROVE"},
     ),
+    Case("GET", "/api/v1/results/{result_id}", _from_result("result")),
+    Case("GET", "/api/v1/artifacts/{artifact_id}", _from_result("artifact")),
+    Case("GET", "/api/v1/artifacts/{artifact_id}/download", _from_result("artifact", "/download")),
+    Case("GET", "/api/v1/exports/{export_id}", _from_result("export")),
+    Case("GET", "/api/v1/tasks/{task_id}/result", _from_result("task", "/result")),
+    Case("GET", "/api/v1/tasks/{task_id}/workflows", _from_result("task", "/workflows")),
+    Case("POST", "/api/v1/tasks/{task_id}/rerun", _from_result("task", "/rerun")),
 ]
 
 # Routes with path parameters that are not user-owned resources.
@@ -158,6 +226,12 @@ async def test_other_users_resources_are_invisible(case: Case, sign_up: SignUp) 
         wf_id = task.json()["current_workflow"]["id"]
         wf = await owner.client.get(f"/api/v1/workflows/{wf_id}", headers=owner.auth)
         assert wf.json()["cancel_requested"] is False
+    if url.endswith(("/result", "/workflows", "/download")) or "/results/" in url:
+        # The owner still reaches it.
+        assert (await owner.client.get(url, headers=owner.auth)).status_code == 200
+    if url.endswith("/rerun"):  # no new version was started
+        task = await owner.client.get(url.removesuffix("/rerun"), headers=owner.auth)
+        assert task.json()["current_workflow"]["version_no"] == 1
     if url.endswith("/decision"):  # still undecided
         approval = await owner.client.get(url.removesuffix("/decision"), headers=owner.auth)
         assert approval.json()["status"] == "PENDING"

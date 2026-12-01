@@ -8,9 +8,11 @@ from fastapi import APIRouter, Query, status
 
 from app.api.deps import CurrentDep, MetaDep, SessionDep
 from app.api.v1.files import to_out as file_out
+from app.api.v1.results import result_out
 from app.core.states import Domain, TaskStatus
 from app.repositories.pagination import encode_cursor
 from app.schemas.common import Page
+from app.schemas.results import RerunIn, ResultOut
 from app.schemas.tasks import (
     TaskCreateIn,
     TaskOut,
@@ -18,6 +20,7 @@ from app.schemas.tasks import (
     TaskSummaryOut,
     WorkflowSummary,
 )
+from app.services.results import ResultService
 from app.services.tasks import TaskService, TaskView
 from app.services.workflows import WorkflowService
 
@@ -105,3 +108,42 @@ async def cancel_task(
     within about a second and then mark the run and the task CANCELLED."""
     await WorkflowService(session).cancel_task(current.user.id, task_id, meta)
     return to_out(await TaskService(session).get(current.user.id, task_id))
+
+
+@router.post("/{task_id}/rerun", status_code=status.HTTP_201_CREATED, response_model=TaskOut)
+async def rerun_task(
+    task_id: uuid.UUID,
+    current: CurrentDep,
+    session: SessionDep,
+    meta: MetaDep,
+    body: RerunIn | None = None,
+) -> TaskOut:
+    """Run a finished task again as a new workflow version (planning starts over). Optional
+    ``instructions`` replace the task's instructions, e.g. after a rejected plan."""
+    view = await TaskService(session).rerun(
+        current.user.id, task_id, body.instructions if body else None, meta
+    )
+    await session.flush()
+    await session.refresh(view.task)
+    return to_out(view)
+
+
+@router.get("/{task_id}/result", response_model=ResultOut)
+async def get_task_result(
+    task_id: uuid.UUID, current: CurrentDep, session: SessionDep
+) -> ResultOut:
+    """The current run's result, delivered or not (check ``delivered``). `404` until the
+    report has been written."""
+    return result_out(await ResultService(session).for_task(current.user.id, task_id))
+
+
+@router.get("/{task_id}/workflows", response_model=list[WorkflowSummary])
+async def list_task_workflows(
+    task_id: uuid.UUID, current: CurrentDep, session: SessionDep
+) -> list[WorkflowSummary]:
+    """Every run of the task, newest first."""
+    await TaskService(session).get(current.user.id, task_id)  # 404 if not the owner's
+    return [
+        WorkflowSummary(id=w.id, status=w.status, version_no=w.version_no)
+        for w in await ResultService(session).workflows(task_id)
+    ]

@@ -20,6 +20,7 @@ from app.observability.context import request_id_var
 from app.repositories.audit import RequestMeta
 from app.security.rate_limit import RateLimiter
 from app.services.auth import AuthService
+from app.storage.base import ObjectStore
 
 
 def get_database(request: Request) -> Database:
@@ -30,6 +31,14 @@ def get_database(request: Request) -> Database:
 def get_settings_dep(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     return settings
+
+
+def get_store(request: Request) -> ObjectStore:
+    store: ObjectStore = request.app.state.object_store
+    return store
+
+
+StoreDep = Annotated[ObjectStore, Depends(get_store)]
 
 
 def get_limiter(request: Request) -> RateLimiter:
