@@ -52,7 +52,7 @@ This file records what is **implemented and tested**. The target design is in
 | Quota | 2 GB per user (configurable). | `test_storage_quota` |
 | Storage keys | `users/<owner>/files/<uuid7>`; the user's file name is stored only as sanitised metadata. | `test_sanitize_filename` |
 | ZIP safety | Checked at upload and again before extraction: ≤ 500 entries, ≤ 200 MB total, ≤ 50 MB per entry (real size enforced while streaming, not the declared size), compression ratio ≤ 100, no absolute/`..`/drive paths, no symlinks, no encrypted or nested archives. Members are extracted as separate files and validated like uploads. | `test_unsafe_zips_are_rejected`, `test_zip_members_become_files` |
-| Parser isolation | Every parse runs in a fresh `python -I` subprocess with a 1 GB address-space limit, CPU-time limit, 64 file descriptors, an empty environment (no secrets) and a wall-clock timeout, so a malicious document can't exhaust the worker. Pillow's decompression-bomb guard is on; openpyxl uses defusedxml; python-docx disables XML entity resolution. | `tests/unit/test_parsing.py` (incl. memory limit and image bomb) |
+| Parser isolation | Every parse runs in a fresh `python -I` subprocess with a resident-memory watchdog (the parent samples the child's RSS every 50 ms and kills it past the budget, 1 GB by default; `RLIMIT_AS` is only a backstop at 4x, because native libraries reserve much more virtual memory than they use), CPU-time limit, 64 file descriptors, an empty environment (no secrets) and a wall-clock timeout, so a malicious document can't exhaust the worker. Pillow's decompression-bomb guard is on; openpyxl uses defusedxml; python-docx disables XML entity resolution. | `tests/unit/test_parsing.py` (incl. memory limit and image bomb) |
 | Malware scanning | Optional ClamAV (`clamd` INSTREAM). Infected files are marked `REJECTED`, their stored bytes deleted and downloads refused. Without a scanner, files are `NOT_SCANNED`, never `CLEAN`. | `test_infected_file_is_rejected_and_not_downloadable` (scanner stubbed; ClamAV itself is not exercised in CI) |
 | Downloads | Authorised stream only; `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`; each download is audited. | `test_upload_process_and_download_pdf` |
 | Durable processing | Files are claimed from Postgres with a 5-minute lease; a crashed worker's file is reclaimed; after 3 attempts it is marked `FAILED` instead of retrying forever. | `test_crashed_processing_is_retried_then_failed` |
@@ -67,6 +67,20 @@ This file records what is **implemented and tested**. The target design is in
   Tested: `test_http_errors_are_normalised` asserts the key is absent from every error.
 - Redirects are not followed, so a misconfigured base URL can't bounce a key elsewhere.
 - The mock provider can't be enabled in production (startup check).
+
+## Tools and agents (Phase 6a)
+
+- Agents call tools only through `ToolContext`: node allow-list, input validation, approval by
+  hash of the exact input for gated tools, timeouts. Tested in `tests/unit/test_tool_context.py`.
+- Tools only read files attached to the task, owned by the user and `READY`; datasets and
+  computations live under the task's own storage prefix. Tested in
+  `tests/integration/test_tools.py` (other task's file, other user's file and dataset).
+- Dataframe operations run in the same resource-limited, environment-free subprocess as the
+  parsers, so a huge or hostile table can't exhaust the worker.
+- Prompt injection: file contents reach models as data inside typed prompts; model output is
+  constrained to typed operation menus, numbers are computed by code, and quotes are checked
+  against the source. No 6a tool can write outside the task workspace or reach the network.
+- Tool errors never include the underlying exception message (it can echo user data).
 
 ## Audit log
 

@@ -41,6 +41,8 @@ Pinned on 2026-11-30 (Phase 2).
 | openpyxl | 3.1.5 | XLSX reading (Phase 4) |
 | defusedxml | 0.7.1 | Hardened XML parsing; openpyxl uses it automatically when installed |
 | pillow | 13.0.0 | Image validation, metadata and decompression-bomb protection (Phase 4) |
+| pandas | 3.1.1 | Data Agent operations, run only inside the isolated data runner (Phase 6) |
+| pyarrow | 26.0.1 | Parquet storage of intermediate datasets (Phase 6) |
 
 ## Backend development
 
@@ -50,6 +52,7 @@ Pinned on 2026-11-30 (Phase 2).
 | pytest-asyncio | 1.5.0 | Async tests |
 | asgi-lifespan | 2.1.0 | Runs app startup/shutdown in tests |
 | moto[s3] | 5.2.5 | In-process S3 mock for storage tests (not a live integration) |
+| pandas-stubs | 3.1.0.261029 | Type stubs for mypy |
 | ruff | 0.17.5 | Lint and format |
 | mypy | 2.4.1 | Static typing (strict) |
 | import-linter | 2.16 | Enforces module boundaries from `02-system-architecture.md` |
@@ -79,7 +82,7 @@ Pinned on 2026-11-30 (Phase 2).
 
 ## Planned (added in the phase that needs them, with versions checked then)
 
-pandas, pyarrow (Phase 6 Data Agent) · vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
+vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
 Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
 
 ## Storage decision (Phase 4)

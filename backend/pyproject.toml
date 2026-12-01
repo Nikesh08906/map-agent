@@ -26,6 +26,8 @@ dependencies = [
     "openpyxl==3.1.5",
     "defusedxml==0.7.1",
     "pillow==13.0.0",
+    "pandas==3.1.1",
+    "pyarrow==26.0.1",
 ]
 
 [dependency-groups]
@@ -37,6 +39,7 @@ dev = [
     "import-linter==2.16",
     "asgi-lifespan==2.1.0",
     "moto[s3]==5.2.5",
+    "pandas-stubs==3.1.0.261029",
 ]
 
 [build-system]
@@ -109,6 +112,8 @@ name = "Agents never touch the database or repositories directly"
 type = "forbidden"
 source_modules = ["app.agents"]
 forbidden_modules = ["app.db", "app.repositories", "app.models", "sqlalchemy"]
+# Agents reach data only through tools, which do use the database; only direct imports count.
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Providers are independent of agents and orchestration"

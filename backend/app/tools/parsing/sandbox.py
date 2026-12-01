@@ -1,24 +1,20 @@
-"""Run a parser in a separate, resource-limited process.
+"""Run a parser in a separate, resource-limited process (see ``app.tools.isolation``).
 
 Malicious or malformed documents (decompression bombs, pathological PDFs) can exhaust memory
-or CPU inside parsing libraries. Each parse runs in a fresh ``python -I`` subprocess with an
-address-space limit, CPU-time limit, few file descriptors, a minimal environment (no secrets),
-and a wall-clock timeout after which it is killed.
+or CPU inside parsing libraries, so each parse runs in its own limited process.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import os
-import resource
-import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.core.states import FileType
+from app.tools.isolation import run_isolated
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,18 +23,6 @@ class ParserOutcome:
     result: dict[str, Any] | None = None
     code: str | None = None
     message: str | None = None
-
-
-def _limits(memory_mb: int, cpu_seconds: int) -> Any:
-    def apply() -> None:  # runs in the child between fork and exec
-        mem = memory_mb * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (mem, mem))
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
-        resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
-        resource.setrlimit(resource.RLIMIT_FSIZE, (512 * 1024 * 1024, 512 * 1024 * 1024))
-        os.setsid()
-
-    return apply
 
 
 async def run_parser(
@@ -56,44 +40,23 @@ async def run_parser(
         suffix = PurePosixPath(original_name.lower()).suffix
         source = Path(tmp) / f"input{suffix if suffix.isascii() and len(suffix) <= 10 else ''}"
         await asyncio.to_thread(lambda: source.symlink_to(path.resolve()))
-        env = {
-            "PATH": "/usr/bin:/bin",
-            "LANG": "C.UTF-8",
-            "PYTHONHASHSEED": "random",
-            "TMPDIR": tmp,
-        }
-        process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-I",
-            "-m",
+        outcome = await run_isolated(
             "app.tools.parsing.runner",
-            file_type.value,
-            original_name,
-            str(source),
-            str(out),
-            str(max_chars),
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE,
-            env=env,
-            cwd=tmp,
-            preexec_fn=_limits(memory_mb, timeout_s),
+            [file_type.value, original_name, str(source), str(out), str(max_chars)],
+            workdir=Path(tmp),
+            timeout_s=timeout_s,
+            memory_mb=memory_mb,
         )
-        try:
-            _, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout_s + 5)
-        except TimeoutError:
-            process.kill()
-            await process.wait()
+        if outcome.timed_out:
             return ParserOutcome(
                 False, code="timeout", message="The file took too long to process."
             )
         if not out.exists():
-            reason = "too_complex" if process.returncode in (-9, -24, 137) else "parser_crashed"
+            reason = "too_complex" if outcome.hit_limit else "parser_crashed"
             return ParserOutcome(
                 False, code=reason, message="The file could not be processed safely."
             )
         data = json.loads(out.read_text(encoding="utf-8"))
-        del stderr
         if data["ok"]:
             return ParserOutcome(True, result=data["result"])
         return ParserOutcome(False, code=data["code"], message=data["message"])

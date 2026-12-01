@@ -175,3 +175,81 @@ async def processor(settings: Settings, migrated_db: AsyncEngine) -> AsyncIterat
         db, build_object_store(settings), NoopScanner(), settings, worker_id="test-worker"
     )
     await db.dispose()
+
+
+# --- tools and agents ------------------------------------------------------------------------
+
+
+@dataclass
+class ToolEnv:
+    account: Account
+    task_id: str
+    file_ids: dict[str, str]  # file name -> id
+    runtime: Any
+    tools: Any  # ToolContext with every tool allowed
+
+    def context(self, allowed: frozenset[str] | None = None, **kw: Any) -> Any:
+        from app.tools.context import ToolContext
+        from app.tools.registry import build_tools
+
+        tools = build_tools()
+        return ToolContext(
+            tools, self.runtime, allowed=allowed if allowed is not None else frozenset(tools), **kw
+        )
+
+
+MakeToolEnv = Callable[..., Awaitable[ToolEnv]]
+
+
+@pytest.fixture
+async def tool_env(
+    sign_up: SignUp, settings: Settings, processor: Any, tmp_path: Path
+) -> AsyncIterator[MakeToolEnv]:
+    """Upload and process files, create a task with them, and build a tool runtime."""
+    import uuid
+
+    from app.db.session import Database
+    from app.storage.factory import build_object_store
+    from app.tools.base import ToolRuntime
+
+    databases: list[Database] = []
+
+    async def _make(files: dict[str, bytes], account: Account | None = None) -> ToolEnv:
+        account = account or await sign_up()
+        ids = {}
+        for name, data in files.items():
+            r = await upload(account, name, data)
+            assert r.status_code == 201, r.text
+            ids[name] = r.json()["id"]
+        while await processor.process_next():
+            pass
+        r = await account.client.post(
+            "/api/v1/tasks",
+            headers=account.auth,
+            json={
+                "goal": "Analyse the attached files for the test.",
+                "file_ids": list(ids.values()),
+            },
+        )
+        assert r.status_code == 201, r.text
+        task_id = r.json()["id"]
+        db = Database(settings)
+        databases.append(db)
+        scratch = tmp_path / f"scratch-{task_id}"
+        scratch.mkdir()
+        runtime = ToolRuntime(
+            owner_id=uuid.UUID(account.user_id),
+            task_id=uuid.UUID(task_id),
+            db=db,
+            store=build_object_store(settings),
+            settings=settings,
+            scratch=scratch,
+            allowed_file_ids=frozenset(uuid.UUID(i) for i in ids.values()),
+        )
+        env = ToolEnv(account, task_id, ids, runtime, None)
+        env.tools = env.context()
+        return env
+
+    yield _make
+    for db in databases:
+        await db.dispose()

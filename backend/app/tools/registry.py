@@ -1,0 +1,39 @@
+"""All tools by name. New tools are added here and nowhere else."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app.tools.base import Tool
+from app.tools.data_tools import (
+    AggregateTool,
+    AnomalyTool,
+    CleanTool,
+    ProfileTool,
+    QueryTool,
+    RankTool,
+    ReadTabularTool,
+    RecomputeTool,
+)
+from app.tools.document_tools import ImageMetaTool, KnowledgeSearchTool, ReadDocumentTool
+
+TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
+    ReadTabularTool,
+    ReadDocumentTool,
+    ImageMetaTool,
+    KnowledgeSearchTool,
+    ProfileTool,
+    CleanTool,
+    AggregateTool,
+    RankTool,
+    AnomalyTool,
+    QueryTool,
+    RecomputeTool,
+)
+
+
+def build_tools() -> dict[str, Tool[Any, Any]]:
+    tools = {cls.name: cls() for cls in TOOL_CLASSES}
+    if len(tools) != len(TOOL_CLASSES):
+        raise RuntimeError("duplicate tool name")
+    return tools
