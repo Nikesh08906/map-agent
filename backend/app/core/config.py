@@ -85,6 +85,38 @@ class Settings(BaseSettings):
     clamav_host: str | None = None
     clamav_port: int = 3310
 
+    # --- AI providers (keys come from the environment only, never the database) ---
+    gemini_api_key: SecretStr | None = None
+    gemini_base_url: str = "https://generativelanguage.googleapis.com"
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    openrouter_api_key: SecretStr | None = None
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    mistral_api_key: SecretStr | None = None
+    mistral_base_url: str = "https://api.mistral.ai/v1"
+    # The deterministic mock provider is only available when explicitly enabled (tests, demos).
+    llm_mock_enabled: bool = False
+    llm_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    llm_max_attempts: int = Field(default=3, ge=1, le=10)  # per model, before falling back
+    llm_backoff_base_seconds: float = Field(default=0.5, ge=0)
+    llm_backoff_max_seconds: float = Field(default=20.0, ge=0)
+    llm_max_retry_after_seconds: float = Field(default=30.0, ge=0)  # longer → try next model
+    # Ordered fallback chains, "PROVIDER:model". "default" applies to roles without an entry.
+    # Model names are configuration: check them against each provider's current model list.
+    llm_routes: dict[str, list[str]] = Field(
+        default_factory=lambda: {
+            "default": ["GEMINI:gemini-2.5-flash", "GROQ:llama-3.3-70b-versatile"],
+        }
+    )
+    # Optional per-model metadata, keyed "PROVIDER:model": input_cost_per_mtok,
+    # output_cost_per_mtok (USD), context_window, supports_json_schema. No prices are assumed:
+    # without them, cost is recorded as unknown and cost budgets can't be enforced.
+    llm_models: dict[str, dict[str, float | int | bool]] = Field(default_factory=dict)
+    # Per-workflow budget defaults (Phase 7 applies them per workflow).
+    budget_max_tokens: int = Field(default=400_000, ge=1000)
+    budget_max_cost_usd: float | None = Field(default=None, ge=0)
+    budget_max_seconds: int = Field(default=1800, ge=10)
+
     # --- Rate limits (per API process; see docs/security for multi-instance notes) ---
     login_max_failures: int = 5
     login_failure_window_seconds: int = 900
@@ -98,7 +130,15 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "s3_endpoint_url", "clamav_host", "s3_access_key_id", "s3_secret_access_key", mode="before"
+        "s3_endpoint_url",
+        "clamav_host",
+        "s3_access_key_id",
+        "s3_secret_access_key",
+        "gemini_api_key",
+        "groq_api_key",
+        "openrouter_api_key",
+        "mistral_api_key",
+        mode="before",
     )
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
@@ -124,6 +164,8 @@ class Settings(BaseSettings):
             self.s3_access_key_id and self.s3_secret_access_key
         ):
             raise ValueError("MAP_S3_ACCESS_KEY_ID and MAP_S3_SECRET_ACCESS_KEY are required")
+        if self.llm_mock_enabled:
+            raise ValueError("MAP_LLM_MOCK_ENABLED must not be set in production")
 
 
 @lru_cache

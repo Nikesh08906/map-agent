@@ -57,6 +57,17 @@ This file records what is **implemented and tested**. The target design is in
 | Downloads | Authorised stream only; `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, no-store`; each download is audited. | `test_upload_process_and_download_pdf` |
 | Durable processing | Files are claimed from Postgres with a 5-minute lease; a crashed worker's file is reclaimed; after 3 attempts it is marked `FAILED` instead of retrying forever. | `test_crashed_processing_is_retried_then_failed` |
 
+## AI provider keys (Phase 5)
+
+- Keys are read only from `MAP_*_API_KEY` environment variables as `SecretStr` (masked in
+  `repr` and logs). They are never stored in the database or sent to the frontend.
+- Gemini's key goes in the `x-goog-api-key` header, not the URL, so it can't end up in proxy or
+  access logs. Others use `Authorization: Bearer`.
+- Provider error messages are truncated to 500 characters and never include request headers.
+  Tested: `test_http_errors_are_normalised` asserts the key is absent from every error.
+- Redirects are not followed, so a misconfigured base URL can't bounce a key elsewhere.
+- The mock provider can't be enabled in production (startup check).
+
 ## Audit log
 
 Recorded in `audit_logs`: `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,

@@ -18,6 +18,7 @@ from app.db.session import Database
 from app.observability.logging import configure_logging, get_logger
 from app.observability.metrics import registry
 from app.observability.middleware import RequestContextMiddleware
+from app.providers.factory import build_catalog
 from app.security.rate_limit import RateLimiter
 from app.storage.factory import build_object_store
 
@@ -49,6 +50,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
     app.state.object_store = build_object_store(settings)
+    # Parse model routes at startup so a bad MAP_LLM_ROUTES fails fast, not mid-workflow.
+    app.state.llm_catalog = build_catalog(settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allow_origins,
