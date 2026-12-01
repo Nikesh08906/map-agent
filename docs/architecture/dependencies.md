@@ -34,6 +34,13 @@ Pinned on 2026-11-30 (Phase 2).
 | argon2-cffi | 25.1.0 | Argon2id password hashing (Phase 3) |
 | pyjwt | 2.15.1 | Access-token signing and validation (Phase 3) |
 | email-validator | 2.4.0 | Email validation for Pydantic `EmailStr` (Phase 3) |
+| python-multipart | 0.0.33 | Multipart upload parsing for FastAPI (Phase 4) |
+| boto3 | 1.44.3 | S3-compatible object storage client (Phase 4) |
+| pypdf | 7.1.0 | PDF text and metadata extraction (Phase 4) |
+| python-docx | 1.2.0 | DOCX reading now; DOCX report export in Phase 9 |
+| openpyxl | 3.1.5 | XLSX reading (Phase 4) |
+| defusedxml | 0.7.1 | Hardened XML parsing; openpyxl uses it automatically when installed |
+| pillow | 13.0.0 | Image validation, metadata and decompression-bomb protection (Phase 4) |
 
 ## Backend development
 
@@ -42,6 +49,7 @@ Pinned on 2026-11-30 (Phase 2).
 | pytest | 9.2.0 | Test runner |
 | pytest-asyncio | 1.5.0 | Async tests |
 | asgi-lifespan | 2.1.0 | Runs app startup/shutdown in tests |
+| moto[s3] | 5.2.5 | In-process S3 mock for storage tests (not a live integration) |
 | ruff | 0.17.5 | Lint and format |
 | mypy | 2.4.1 | Static typing (strict) |
 | import-linter | 2.16 | Enforces module boundaries from `02-system-architecture.md` |
@@ -71,13 +79,20 @@ Pinned on 2026-11-30 (Phase 2).
 
 ## Planned (added in the phase that needs them, with versions checked then)
 
-python-multipart, pypdf, python-docx, openpyxl, pandas, pyarrow,
-defusedxml, Pillow, S3 client (Phase 4) · vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
+pandas, pyarrow (Phase 6 Data Agent) · vl-convert-python, WeasyPrint, Jinja2 (Phases 6 and 9) ·
 Radix UI primitives, React Hook Form, openapi-typescript, Playwright (Phase 10–11).
 
-## Open item: local S3-compatible storage image
+## Storage decision (Phase 4)
 
-MinIO no longer publishes free pre-built container images, so the local object store is chosen
-in Phase 4 (candidates: a pinned last-published MinIO image, SeaweedFS or Garage). The storage
-code depends only on the S3 API, so this choice doesn't affect application code. Production
-default remains Supabase Storage over its S3 protocol.
+MinIO no longer publishes free pre-built images, so local development uses the filesystem
+backend on a Docker volume instead of a local S3 server. The S3 backend is exercised in tests
+against moto (an in-process mock) and is the production default against Supabase Storage's S3
+endpoint. A live check against a real bucket still has to be run once credentials exist.
+
+## Container images
+
+| Image | Tag | Use |
+|-------|-----|-----|
+| postgres | 16.11-bookworm | Local and CI database |
+| node | 22.21.1-bookworm-slim | Local frontend dev server |
+| clamav/clamav | 1.4.7 | Optional malware scanning (`--profile scan`) |

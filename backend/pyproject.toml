@@ -19,6 +19,13 @@ dependencies = [
     "argon2-cffi==25.1.0",
     "pyjwt==2.15.1",
     "email-validator==2.4.0",
+    "python-multipart==0.0.33",
+    "boto3==1.44.3",
+    "pypdf==7.1.0",
+    "python-docx==1.2.0",
+    "openpyxl==3.1.5",
+    "defusedxml==0.7.1",
+    "pillow==13.0.0",
 ]
 
 [dependency-groups]
@@ -29,6 +36,7 @@ dev = [
     "mypy==2.4.1",
     "import-linter==2.16",
     "asgi-lifespan==2.1.0",
+    "moto[s3]==5.2.5",
 ]
 
 [build-system]
@@ -58,6 +66,10 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 packages = ["app"]
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*", "docx.*", "openpyxl.*", "moto.*", "defusedxml.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

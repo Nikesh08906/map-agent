@@ -40,3 +40,24 @@ def test_production_accepts_safe_config() -> None:
         jwt_secret=SecretStr("x" * 40),
         cors_allow_origins=["https://map.example"],
     ).validate_for_production()
+
+
+def test_blank_optional_env_values_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MAP_S3_ENDPOINT_URL", "")
+    monkeypatch.setenv("MAP_CLAMAV_HOST", " ")
+    monkeypatch.setenv("MAP_S3_ACCESS_KEY_ID", "")
+    settings = make()
+    assert settings.s3_endpoint_url is None
+    assert settings.clamav_host is None
+    assert settings.s3_access_key_id is None
+
+
+def test_production_s3_requires_credentials() -> None:
+    settings = make(
+        environment=Environment.PRODUCTION,
+        jwt_secret=SecretStr("x" * 40),
+        cors_allow_origins=["https://map.example"],
+        storage_backend="s3",
+    )
+    with pytest.raises(ValueError, match="S3"):
+        settings.validate_for_production()

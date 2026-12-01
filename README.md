@@ -4,10 +4,10 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 3 of 12 (database and authentication).** Full database schema and
-> migrations, registration, login, refresh-token rotation, sessions, audit log and the
-> cross-user isolation test harness are in place. Tasks, files, agents and the workflow engine
-> are not implemented yet; the frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
+> **Status: Phase 4 of 12 (tasks and files).** Database, authentication, file upload with
+> validation and safe processing, task creation and history, and row-level security are in
+> place. New tasks are queued with a workflow in `PLANNING` state; the planner and agents that
+> pick them up arrive in Phases 5–7. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
 
@@ -36,6 +36,8 @@ docker compose up --build
 ```
 
 - Web app: http://localhost:5173
+- The `file-worker` service processes uploads (scanning, text extraction, indexing).
+- Optional malware scanning: set `MAP_CLAMAV_HOST=clamav` in `.env` and run `docker compose --profile scan up`.
 - API docs: http://localhost:8000/api/docs
 - Readiness: http://localhost:8000/api/v1/health/ready
 
@@ -45,6 +47,7 @@ docker compose up --build
 cp .env.example .env            # point MAP_DATABASE_URL at your Postgres
 make setup
 cd backend && uv run uvicorn --factory app.main:create_app --reload
+cd backend && uv run python -m app.workers.file_processor   # in another terminal
 cd frontend && pnpm dev         # proxies /api to http://localhost:8000
 ```
 
