@@ -92,6 +92,13 @@ backend on a Docker volume instead of a local S3 server. The S3 backend is exerc
 against moto (an in-process mock) and is the production default against Supabase Storage's S3
 endpoint. A live check against a real bucket still has to be run once credentials exist.
 
+## sandbox-runner (`sandbox-runner/pyproject.toml`)
+
+fastapi 0.163.1, uvicorn 0.54.0, pydantic 2.14.3, pydantic-settings 2.16.3 (same pins as the
+backend); dev: pytest 9.2.0, pytest-asyncio 1.5.0, httpx 0.28.1, ruff 0.17.5, mypy 2.4.1. The
+Docker CLI comes from the `docker:29.0.4-cli` image. The job image installs ruff 0.17.5 and
+pytest 9.2.0 on `python:3.12.12-slim-bookworm`.
+
 ## Container images
 
 | Image | Tag | Use |
@@ -99,3 +106,5 @@ endpoint. A live check against a real bucket still has to be run once credential
 | postgres | 16.11-bookworm | Local and CI database |
 | node | 22.21.1-bookworm-slim | Local frontend dev server |
 | clamav/clamav | 1.4.7 | Optional malware scanning (`--profile scan`) |
+| python | 3.12.12-slim-bookworm | Base of the sandbox job image and the runner |
+| docker | 29.0.4-cli | Docker CLI copied into the runner image |

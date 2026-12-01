@@ -12,7 +12,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol
 
 from pydantic import BaseModel
 
@@ -49,6 +49,25 @@ class CancellationToken:
 LogSink = Callable[[LogLevel, str, dict[str, Any]], Awaitable[None]]
 
 
+class CheckpointStore(Protocol):
+    """Saves intermediate results of one node so a re-run (after an approval or a crash)
+    continues from them instead of asking the model again."""
+
+    async def get(self, key: str) -> dict[str, Any] | None: ...
+    async def put(self, key: str, value: dict[str, Any]) -> None: ...
+
+
+class MemoryCheckpoints:
+    def __init__(self) -> None:
+        self.items: dict[str, dict[str, Any]] = {}
+
+    async def get(self, key: str) -> dict[str, Any] | None:
+        return self.items.get(key)
+
+    async def put(self, key: str, value: dict[str, Any]) -> None:
+        self.items[key] = value
+
+
 async def _discard(level: LogLevel, message: str, data: dict[str, Any]) -> None:
     return None
 
@@ -63,6 +82,7 @@ class AgentContext:
     node_id: uuid.UUID | None = None
     attempt_no: int = 1
     cancel: CancellationToken = field(default_factory=CancellationToken)
+    checkpoints: CheckpointStore = field(default_factory=MemoryCheckpoints)
     log_sink: LogSink = _discard
 
     async def log(self, message: str, level: LogLevel = LogLevel.INFO, **data: Any) -> None:

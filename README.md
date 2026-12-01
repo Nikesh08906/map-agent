@@ -4,10 +4,10 @@ MAP lets a user describe a goal, attach files, and have a coordinated set of spe
 agents plan, execute, verify and report on the work. The user can watch real execution
 progress, approve sensitive actions, and download verified deliverables.
 
-> **Status: Phase 6a of 12 (tools, Data and Document agents).** Database, authentication, file
+> **Status: Phase 6b of 12 (code sandbox and Coding agent).** Database, authentication, file
 > upload and safe processing, tasks, row-level security, the AI provider layer, the tool
-> framework with file/data/knowledge tools, and the Data and Document agents are in place. The
-> remaining agents arrive in Phases 6b–6c and the planner and workflow engine in Phase 7, so
+> framework, the Data, Document and Coding agents, and the isolated code sandbox are in place.
+> The remaining agents arrive in Phase 6c and the planner and workflow engine in Phase 7, so
 > tasks are still only queued. The frontend is still a shell. See [the implementation plan](docs/architecture/04-implementation-plan.md).
 
 ## Repository layout
@@ -38,6 +38,7 @@ docker compose up --build
 
 - Web app: http://localhost:5173
 - The `file-worker` service processes uploads (scanning, text extraction, indexing).
+- `sandbox-runner` runs code jobs in throw-away containers; set `MAP_SANDBOX_TOKEN` in `.env` first.
 - Optional malware scanning: set `MAP_CLAMAV_HOST=clamav` in `.env` and run `docker compose --profile scan up`.
 - API docs: http://localhost:8000/api/docs
 - Readiness: http://localhost:8000/api/v1/health/ready

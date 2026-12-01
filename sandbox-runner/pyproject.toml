@@ -1,0 +1,53 @@
+[project]
+name = "map-sandbox-runner"
+version = "0.1.0"
+description = "MAP sandbox-runner: runs untrusted code in throw-away, network-less containers"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi==0.163.1",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.14.3",
+    "pydantic-settings==2.16.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "httpx==0.28.1",
+    "ruff==0.17.5",
+    "mypy==2.4.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["runner"]
+
+[tool.uv]
+exclude-newer = "2026-11-16T00:00:00Z"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "SIM", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S603", "S607", "PT018", "E501"]
+"runner/docker_exec.py" = ["S603", "S607"]
+
+[tool.mypy]
+strict = true
+files = ["runner"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["docker: starts real sandbox containers; needs Docker and the sandbox image"]

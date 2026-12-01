@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.tools.base import Tool
+from app.tools.code_tools import ExecuteTool, LintTool, ReadSourceTool, RunTestsTool
 from app.tools.data_tools import (
     AggregateTool,
     AnomalyTool,
@@ -29,6 +30,10 @@ TOOL_CLASSES: tuple[type[Tool[Any, Any]], ...] = (
     AnomalyTool,
     QueryTool,
     RecomputeTool,
+    ReadSourceTool,
+    LintTool,
+    RunTestsTool,
+    ExecuteTool,
 )
 
 

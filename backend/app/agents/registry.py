@@ -6,11 +6,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.agents.base import Agent
+from app.agents.coding.agent import CodingAgent
 from app.agents.data.agent import DataAgent
 from app.agents.document.agent import DocumentAgent
 from app.core.states import AgentRole
 
-IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (DataAgent, DocumentAgent)
+IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (DataAgent, DocumentAgent, CodingAgent)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,12 +40,6 @@ PLANNED: tuple[PlannedAgent, ...] = (
         "Analysis Agent",
         "Interprets results and makes evidence-backed recommendations.",
         "Phase 6c",
-    ),
-    PlannedAgent(
-        AgentRole.CODING,
-        "Coding Agent",
-        "Writes, reviews and tests code in an isolated sandbox.",
-        "Phase 6b",
     ),
     PlannedAgent(
         AgentRole.VISUALIZATION,

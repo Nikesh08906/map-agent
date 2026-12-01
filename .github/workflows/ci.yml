@@ -43,6 +43,26 @@ jobs:
       - run: uv run lint-imports
       - run: uv run pytest
 
+  sandbox-runner:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: sandbox-runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: docker build -t map-sandbox-python:0.1.0 images/python
+      # SANDBOX_REQUIRE_DOCKER makes the escape tests fail instead of skipping without Docker.
+      - run: uv run pytest
+        env:
+          SANDBOX_REQUIRE_DOCKER: "1"
+
   frontend:
     runs-on: ubuntu-24.04
     defaults:

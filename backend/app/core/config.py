@@ -117,6 +117,11 @@ class Settings(BaseSettings):
     budget_max_cost_usd: float | None = Field(default=None, ge=0)
     budget_max_seconds: int = Field(default=1800, ge=10)
 
+    # --- Code sandbox (sandbox-runner service). Unset = code tools report "unavailable". ---
+    sandbox_url: str | None = None  # e.g. http://sandbox-runner:8080 (private network only)
+    sandbox_token: SecretStr | None = None
+    sandbox_timeout_seconds: int = Field(default=60, ge=1, le=900)
+
     # --- Rate limits (per API process; see docs/security for multi-instance notes) ---
     login_max_failures: int = 5
     login_failure_window_seconds: int = 900
@@ -138,6 +143,8 @@ class Settings(BaseSettings):
         "groq_api_key",
         "openrouter_api_key",
         "mistral_api_key",
+        "sandbox_url",
+        "sandbox_token",
         mode="before",
     )
     @classmethod
@@ -166,6 +173,8 @@ class Settings(BaseSettings):
             raise ValueError("MAP_S3_ACCESS_KEY_ID and MAP_S3_SECRET_ACCESS_KEY are required")
         if self.llm_mock_enabled:
             raise ValueError("MAP_LLM_MOCK_ENABLED must not be set in production")
+        if self.sandbox_url and not self.sandbox_token:
+            raise ValueError("MAP_SANDBOX_TOKEN is required when MAP_SANDBOX_URL is set")
 
 
 @lru_cache

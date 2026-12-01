@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 
+import httpx
 from pydantic import BaseModel
 
 from app.core.config import Settings
@@ -61,6 +62,8 @@ class ToolRuntime:
     allowed_file_ids: frozenset[uuid.UUID] = field(default_factory=frozenset)
     workflow_id: uuid.UUID | None = None
     node_id: uuid.UUID | None = None
+    # Tests inject a transport to stand in for the sandbox-runner service.
+    sandbox_transport: httpx.AsyncBaseTransport | None = None
 
 
 class Tool[In: BaseModel, Out: BaseModel](ABC):

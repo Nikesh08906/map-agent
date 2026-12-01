@@ -141,4 +141,4 @@ def test_registry_names_are_unique_and_declared() -> None:
     for tool in tools.values():
         assert tool.name and tool.description
         assert isinstance(tool.risk, ToolRisk)
-        assert not tool.requires_approval  # Phase 6a tools are all read-only or compute
+        assert tool.requires_approval == (tool.risk is ToolRisk.CODE_EXECUTION)
