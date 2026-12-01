@@ -59,6 +59,21 @@ services:
         condition: service_started
     command: ["python", "-m", "app.workers.file_processor"]
 
+  # Plans tasks and runs their agents. Scale with `docker compose up --scale workflow-worker=3`:
+  # work is claimed from Postgres with leases, so workers never take the same step twice.
+  workflow-worker:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment: *backend-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+    command: ["python", "-m", "app.workers.workflow_worker"]
+
   clamav:
     image: clamav/clamav:1.4.7
     profiles: ["scan"]

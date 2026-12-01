@@ -158,5 +158,5 @@ async def test_agent_catalogue(sign_up: SignUp, api: httpx.AsyncClient) -> None:
     assert not items["DATA"]["available"]  # no provider keys in tests
     assert items["DATA"]["unavailable_reason"] == "No AI provider is configured for it."
     assert "data.aggregate" in items["DATA"]["tools"]
-    assert not items["MANAGER"]["implemented"]
-    assert "Phase 7" in items["MANAGER"]["unavailable_reason"]
+    assert all(a["implemented"] for a in items.values())
+    assert items["MANAGER"]["unavailable_reason"] == "No AI provider is configured for it."

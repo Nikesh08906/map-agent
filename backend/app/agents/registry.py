@@ -10,6 +10,7 @@ from app.agents.base import Agent
 from app.agents.coding.agent import CodingAgent
 from app.agents.data.agent import DataAgent
 from app.agents.document.agent import DocumentAgent
+from app.agents.manager.agent import ManagerAgent
 from app.agents.report.agent import ReportAgent
 from app.agents.research.agent import ResearchAgent
 from app.agents.verification.agent import VerificationAgent
@@ -17,6 +18,7 @@ from app.agents.visualization.agent import VisualizationAgent
 from app.core.states import AgentRole
 
 IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (
+    ManagerAgent,
     DataAgent,
     DocumentAgent,
     CodingAgent,
@@ -36,14 +38,7 @@ class PlannedAgent:
     phase: str
 
 
-PLANNED: tuple[PlannedAgent, ...] = (
-    PlannedAgent(
-        AgentRole.MANAGER,
-        "Manager Agent",
-        "Understands the goal, plans the workflow and chooses agents.",
-        "Phase 7",
-    ),
-)
+PLANNED: tuple[PlannedAgent, ...] = ()
 
 
 def build_agents() -> dict[AgentRole, Agent[Any, Any]]:

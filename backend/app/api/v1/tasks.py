@@ -19,6 +19,7 @@ from app.schemas.tasks import (
     WorkflowSummary,
 )
 from app.services.tasks import TaskService, TaskView
+from app.services.workflows import WorkflowService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -94,3 +95,13 @@ async def delete_task(
     task_id: uuid.UUID, current: CurrentDep, session: SessionDep, meta: MetaDep
 ) -> None:
     await TaskService(session).delete(current.user.id, task_id, meta)
+
+
+@router.post("/{task_id}/cancel", status_code=status.HTTP_202_ACCEPTED, response_model=TaskOut)
+async def cancel_task(
+    task_id: uuid.UUID, current: CurrentDep, session: SessionDep, meta: MetaDep
+) -> TaskOut:
+    """Request cancellation of the task's current run. 202: the workers stop running steps
+    within about a second and then mark the run and the task CANCELLED."""
+    await WorkflowService(session).cancel_task(current.user.id, task_id, meta)
+    return to_out(await TaskService(session).get(current.user.id, task_id))
