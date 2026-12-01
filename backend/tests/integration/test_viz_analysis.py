@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import uuid
 
-from app.agents.analysis.agent import AnalysisAgent, AnalysisAgentInput, EvidenceItem, numbers_in
+from app.agents.analysis.agent import AnalysisAgent, AnalysisAgentInput, EvidenceItem
 from app.agents.base import AgentContext
+from app.agents.quotes import number_supported, numbers_in
 from app.agents.visualization.agent import VisualizationAgent, VisualizationAgentInput
 from app.core.states import ProviderName
 from app.providers.catalog import ModelCatalog
@@ -126,3 +127,7 @@ async def test_analysis_requires_citations_and_known_numbers(tool_env: MakeToolE
 def test_number_extraction() -> None:
     assert numbers_in("Revenue rose 12.5% to 1,590 in 2025 (+3)") == {"12.5", "1590", "2025", "3"}
     assert numbers_in("Q3 and v2 are labels") == set()
+    assert numbers_in("totals 1590.0 and 5,000.50") == {"1590", "5000.5"}
+    assert number_supported("33.3", {"33.333333"})
+    assert number_supported("1590", {"1590"})
+    assert not number_supported("34", {"33.333333"})

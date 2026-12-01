@@ -10,7 +10,9 @@ from app.agents.base import Agent
 from app.agents.coding.agent import CodingAgent
 from app.agents.data.agent import DataAgent
 from app.agents.document.agent import DocumentAgent
+from app.agents.report.agent import ReportAgent
 from app.agents.research.agent import ResearchAgent
+from app.agents.verification.agent import VerificationAgent
 from app.agents.visualization.agent import VisualizationAgent
 from app.core.states import AgentRole
 
@@ -21,6 +23,8 @@ IMPLEMENTED: tuple[type[Agent[Any, Any]], ...] = (
     ResearchAgent,
     AnalysisAgent,
     VisualizationAgent,
+    VerificationAgent,
+    ReportAgent,
 )
 
 
@@ -38,18 +42,6 @@ PLANNED: tuple[PlannedAgent, ...] = (
         "Manager Agent",
         "Understands the goal, plans the workflow and chooses agents.",
         "Phase 7",
-    ),
-    PlannedAgent(
-        AgentRole.VERIFICATION,
-        "Verification Agent",
-        "Checks results against the goal and the evidence before delivery.",
-        "Phase 6d",
-    ),
-    PlannedAgent(
-        AgentRole.REPORT,
-        "Report Agent",
-        "Writes the final report from verified results.",
-        "Phase 6d",
     ),
 )
 
